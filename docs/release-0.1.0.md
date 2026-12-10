@@ -11,4 +11,4 @@
 
 客户端同步模式暂不支持变速，进度精度取决于网易云客户端。日语特殊唱法可能需要手动修正。普通 LRC 的行内高亮为估算，机译会单独标记。
 
-程序未做代码签名。`SHA256SUMS.txt` 提供下载文件校验值。使用步骤和实际截图见 [README](https://github.com/AsaMisogi/Cloudmusic-Lyrics-Singing#readme)，第三方许可附在便携包中。项目采用 GPLv3。
+程序未做代码签名。`SHA256SUMS.txt` 提供下载文件校验值。使用步骤和实际截图见 [README](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics#readme)，第三方许可附在便携包中。项目采用 GPLv3。

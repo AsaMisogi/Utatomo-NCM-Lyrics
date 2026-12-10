@@ -17,4 +17,4 @@
 
 便携版已构建并通过相同的 8 项播放器验收，首次启动弹窗与标题栏图标经过原生窗口检查；EXE 的七个图标图层与源图一致。压缩包包含完整依赖和许可证，不含个人数据。
 
-程序未做代码签名，下载包附 `SHA256SUMS.txt` 与第三方许可证。使用方法见 [README](https://github.com/AsaMisogi/Cloudmusic-Lyrics-Singing#readme)，项目采用 GPLv3。
+程序未做代码签名，下载包附 `SHA256SUMS.txt` 与第三方许可证。使用方法见 [README](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics#readme)，项目采用 GPLv3。

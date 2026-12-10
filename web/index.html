@@ -17,6 +17,7 @@
     <script src="theme.js" defer></script>
     <script src="app.js" defer></script>
     <script src="practice.js" defer></script>
+    <script src="lyric-export.js" defer></script>
     <script src="library.js" defer></script>
   </head>
   <body>
@@ -123,6 +124,7 @@
           <button id="alignment" class="score-tool" title="切换歌词对齐方式"><svg aria-hidden="true"><use href="#i-align" /></svg><span>居中</span></button>
           <button id="searchButton" class="score-tool search-tool" title="搜索歌词" aria-label="搜索歌词"><svg aria-hidden="true"><use href="#i-search" /></svg></button>
           <button id="importMenu" class="import-trigger" popovertarget="importPopover"><svg aria-hidden="true"><use href="#i-plus" /></svg>导入歌词</button>
+          <button id="exportOpen" class="score-tool" aria-haspopup="dialog" aria-controls="exportDialog" title="导出当前练唱谱" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>导出</button>
         </div>
         <div id="importPopover" popover><button id="importLyrics" class="nav-item"><svg><use href="#i-folder"/></svg>导入歌词文件</button>
         <button id="pasteOpen" class="nav-item"><svg><use href="#i-list"/></svg>粘贴歌词</button>
@@ -404,6 +406,25 @@
       </section></div></div>
     </dialog>
     <dialog id="pasteDialog" aria-labelledby="pasteTitle"><form id="pasteForm"><div class="modal-title"><h2 id="pasteTitle">粘贴歌词</h2><button type="button" class="close-dialog icon-button" aria-label="关闭">×</button></div><label for="pasteText">每行一句；已有假名可写成 光（ひかり）。</label><textarea id="pasteText" rows="9" required placeholder="朝の光（ひかり）を追いかけて"></textarea><p class="muted">保留 LRC 时间标签即可跟随播放。纯文本可逐行阅读。</p><p id="pasteError" role="alert"></p><button class="primary-button">导入并注音</button></form></dialog>
+    <dialog id="exportDialog" aria-labelledby="exportTitle"><form id="exportForm">
+      <div class="modal-title"><h2 id="exportTitle">导出歌词</h2><button type="button" class="close-dialog icon-button" aria-label="关闭">×</button></div>
+      <p id="exportTrack"></p>
+      <div class="export-fields">
+        <label>文件格式<select id="exportFormat" autofocus>
+          <option value="lrc">LRC 歌词</option><option value="srt">SRT 字幕</option><option value="vtt">WebVTT 字幕</option>
+          <option value="md">Markdown 文档</option><option value="txt">TXT 纯文本</option><option value="json">JSON 结构化歌词</option><option value="png">PNG 图片</option>
+        </select></label>
+        <label>注音<select id="exportReading"><option value="kana">假名 / 音标 / 粤拼</option><option value="roman">罗马音 / 音标 / 粤拼</option><option value="both">两种日语读法 / 音标 / 粤拼</option><option value="none">不含注音</option></select></label>
+      </div>
+      <div class="export-checks"><label><input type="checkbox" id="exportSegments" checked> 保留手动分段</label><label><input type="checkbox" id="exportTranslation" checked> 附上译文</label></div>
+      <fieldset id="exportScope"><legend>导出范围</legend>
+        <label><input type="radio" name="scope" id="exportAll" checked> 整首歌词</label>
+        <label><input type="radio" name="scope" id="exportExcerpt"> 节选几句</label>
+        <div id="exportRange" hidden><label>从<select id="exportFirst"></select></label><label>到<select id="exportLast"></select></label></div>
+      </fieldset>
+      <p id="exportHint" class="muted"></p><p id="exportError" role="alert"></p>
+      <div class="dialog-actions"><span id="exportCount" role="status"></span><button type="button" class="outline-button close-dialog">取消</button><button id="exportSave" class="primary-button">选择保存位置…</button></div>
+    </form></dialog>
     <dialog id="segmentDialog" aria-labelledby="segmentTitle"><form id="segmentForm">
       <div class="modal-title"><h2 id="segmentTitle">编辑练唱句</h2><button type="button" class="close-dialog icon-button" aria-label="关闭">×</button></div>
       <label>歌词行<select id="segmentLine"></select></label>

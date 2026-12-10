@@ -308,3 +308,23 @@ input::placeholder,textarea::placeholder{color:var(--quiet)}
 #updateSourceRow[hidden], #updateNext[hidden], #updateProgress[hidden] { display:none; }
 #updateProgress { width:100%; accent-color:var(--accent); }
 #updateDialog .dialog-actions { margin-top:16px; }
+
+/* 导出沿用练唱谱工具栏与主题色。仅在节选时显示两端歌词，不给整首导出增加步骤。 */
+#exportDialog {width:min(510px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto}
+#exportDialog .modal-title {margin-bottom:4px}
+#exportTrack {margin:0 0 22px;color:var(--muted);overflow-wrap:anywhere}
+.export-fields,#exportRange {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:14px}
+.export-fields label,#exportRange label {display:grid;gap:7px;font-weight:550;min-width:0}
+#exportForm select {min-width:0;width:100%;height:36px;color:var(--ink);background:var(--control);border:1px solid var(--strong-line);border-radius:6px;font:inherit;font-weight:400;padding:0 7px}
+.export-checks {display:flex;gap:22px;margin:14px 0 20px}
+.export-checks label,#exportScope>label {display:inline-flex;align-items:center;gap:5px;min-height:30px}
+#exportScope {border:0;border-top:1px solid var(--line);margin:0;padding:8px 0 0}
+#exportScope legend {padding:0 10px 0 0;font-weight:600}
+#exportScope>label {margin-right:16px}
+#exportRange {margin-top:9px;grid-template-columns:1fr 1fr}
+#exportRange[hidden],#exportError:empty {display:none}
+#exportHint,#exportCount {color:var(--muted);font-size:13px;line-height:1.6}
+#exportHint {margin:16px 0}
+#exportError {color:var(--danger)}
+#exportCount {margin-right:auto;align-self:center}
+#exportDialog .dialog-actions {align-items:center;border-top:1px solid var(--line);padding-top:16px;margin-top:16px}

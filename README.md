@@ -10,7 +10,7 @@ Windows 歌词跟唱工具。跟随网易云音乐，或打开本地音频练唱
 工具连接网易云客户端后，在网易云里切歌，会自动同步到工具，工具里的播放也会和网易云同步。
 
 
-作者：[朝禊ASOGI](https://space.bilibili.com/315312) · [GitHub 项目与反馈](https://github.com/AsaMisogi/Cloudmusic-Lyrics-Singing)
+作者：[朝禊ASOGI](https://space.bilibili.com/315312) · [GitHub 项目与反馈](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics)
 
 注：该项目由AI辅助完成。
 
@@ -19,19 +19,21 @@ B站演示视频：
 
 https://www.bilibili.com/video/BV1ZfHf6pEik/
 
-[下载 Windows x64 便携版](https://github.com/AsaMisogi/Cloudmusic-Lyrics-Singing/releases/latest) · [0.5.0–0.8.3 新功能](docs/release-0.4.0-to-0.8.3.md) · [B 站演示](https://www.bilibili.com/video/BV1ZfHf6pEik/)
+[下载 Windows x64 便携版](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics/releases/latest) · [0.5.0–0.8.3 新功能](docs/release-0.4.0-to-0.8.3.md) · [B 站演示](https://www.bilibili.com/video/BV1ZfHf6pEik/)
 
 ![练唱谱：日语原文上方是假名，下方是中文译文，播放和循环控制在底栏](docs/images/score.png)
 
 ## 第一次使用
 
-1. 在 [GitHub Releases](https://github.com/AsaMisogi/Cloudmusic-Lyrics-Singing/releases/latest) 下载 `Utatomo-0.9.0-windows-x64.zip`，完整解压到可写目录，例如 `D:\Utatomo`。双击 `Utatomo.exe`，保留同目录下的 `_internal`。便携版适用于 Windows 10 / 11 x64，已包含 Python、Qt 和离线注音词典。另有[百度网盘](https://pan.baidu.com/s/1ZKFEDhp-ZP8Tc7GGMzRvMg?pwd=kzx8)（提取码：`kzx8`）。
+1. 在 [GitHub Releases](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics/releases/latest) 下载 `Utatomo-0.10.0-windows-x64.zip`，完整解压到可写目录，例如 `D:\Utatomo`。双击 `Utatomo.exe`，保留同目录下的 `_internal`。便携版适用于 Windows 10 / 11 x64，已包含 Python、Qt 和离线注音词典。另有[百度网盘](https://pan.baidu.com/s/1ZKFEDhp-ZP8Tc7GGMzRvMg?pwd=kzx8)（提取码：`kzx8`）。
 2. **跟随网易云**：首次启动时确认包含 `cloudmusic.exe` 的目录，选左栏「网易云 → 连接客户端」。如果客户端已在播放，咏伴会先询问是否重启；保存路径后，也可以随时在「设置 → 连接与更新」更改。
 3. **先试唱或练本地歌曲**：点「体验示例」试用随包的原创提示音轨，或点「打开本地音频」。可以跳过网易云路径设置，不影响本地练唱。
 
 ![首次进入练唱谱时的连接客户端、打开本地音频和体验示例入口](docs/images/welcome.png)
 
-**从 0.8.3 升级**：从正式发布页下载名为 `0.8.3-to-0.9.0-patch.zip` 结尾的小补丁，解压到**单独的空文件夹**。从托盘退出旧版，双击补丁顶层的 `Utatomo-Update.exe`，选中原来的 `Utatomo.exe`。更早版本请完整解压便携包到新目录，退出旧版后复制原 `data/`。
+**从 0.9.0 升级**：在「设置 → 连接与更新」下载增量补丁并重启。也可以从发布页手动下载补丁。
+
+**从 0.8.3 分步升级**：从 [0.9.0 发布页](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics/releases/tag/v0.9.0)下载名为 `0.8.3-to-0.9.0-patch.zip` 结尾的小补丁，解压到**单独的空文件夹**。从托盘退出旧版，双击补丁顶层的 `Utatomo-Update.exe`，选中原来的 `Utatomo.exe`。更早版本请完整解压便携包到新目录，退出旧版后复制原 `data/`。
 
 ## 在一首歌里练一句
 
@@ -48,6 +50,18 @@ https://www.bilibili.com/video/BV1ZfHf6pEik/
 **翻看下一段。** 滚轮或拖动滚动条可以暂时离开当前句，点「回到当前歌词」恢复跟随。在「设置 → 阅读与播放」打开四秒自动返回后，按住滑块不动也能停在目标句，松手才开始计时。谱面右上的对齐按钮在居中、居左、居右之间切换，与纵向滚动无关。
 
 ![手动浏览歌词后的返回按钮](docs/images/browse.png)
+
+## 导出自己改好的歌词
+
+想把刚练好的副歌发给别人？点 **练唱谱右上角 → 导出 → 节选几句**，在「从」和「到」里按歌词选首尾句，两端都算在内。只要一句就把两端选成同一句。默认导出整首。
+
+- **给播放器或视频编辑器**：选 LRC 歌词、SRT 或 WebVTT 字幕。节选保留原歌曲时间，不从零开始；没有时间标签时，可选下面的格式。LRC 把附加内容放在同一时间标签后，用「｜」隔开；只要标准原文就选「不含注音」并关闭分段和译文。
+- **做笔记或分享图片**：选 Markdown、TXT 或 PNG。图片太长时会分成多张 PNG，按页码装在一个 ZIP 里。
+- **保留结构和逐字时间**：选 JSON。想同时留下手填的假名和罗马音，选「两种日语读法」并勾选「保留手动分段」。关闭分段只去掉手动断点，不会撤销改字、改音。英语词用音标，带粤拼的中文行用粤拼。
+
+选好后点「选择保存位置」。所有格式都取打开导出窗口时的练唱稿，不重新请求原歌词。导出文件不含音频；使用或分享他人作品时，请遵守相应授权。
+
+![从练唱谱中节选第 2 到第 3 句，连同读音、分段和译文保存为图片](docs/images/lyric-export.png)
 
 ## 把歌词放到桌面
 
@@ -228,7 +242,7 @@ https://www.bilibili.com/video/BV1ZfHf6pEik/
 
 每次启动会在后台检查一次正式版。发现新版后，点 **下载增量补丁**，准备好后再点 **重启并更新**。下载期间可以继续练唱，曲库、注音修正与设置保留。跨过补丁基线、或本机文件不匹配时，会先显示完整包大小，由你决定是否下载。源码运行仍只检查版本、打开发布页，不改工作区。
 
-更新提示和设置中都保留 [GitHub 发布页](https://github.com/AsaMisogi/Cloudmusic-Lyrics-Singing/releases/latest) 与[百度网盘](https://pan.baidu.com/s/1ZKFEDhp-ZP8Tc7GGMzRvMg?pwd=kzx8)（提取码：`kzx8`）。制作下个版本见[增量发版手册](docs/增量发版.md)。
+更新提示和设置中都保留 [GitHub 发布页](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics/releases/latest) 与[百度网盘](https://pan.baidu.com/s/1ZKFEDhp-ZP8Tc7GGMzRvMg?pwd=kzx8)（提取码：`kzx8`）。
 
 ## 从源码运行与打包
 
@@ -248,6 +262,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bootstrap.ps1
 .venv/Scripts/python.exe scripts/verify_shortcuts.py
 .venv/Scripts/python.exe scripts/verify_updates.py
 .venv/Scripts/python.exe scripts/verify_features.py --headless
+.venv/Scripts/python.exe scripts/verify_lyric_export.py
 
 # 离线验证客户端后台动作（不操作真实网易云）
 node scripts/verify_client_bridge.cjs
@@ -270,7 +285,7 @@ node scripts/verify_client_bridge.cjs
 
 ## 作者与反馈
 
-作者：[朝禊ASOGI](https://space.bilibili.com/315312) · [GitHub 问题反馈](https://github.com/AsaMisogi/Cloudmusic-Lyrics-Singing/issues)。本项目由 AI 辅助开发。
+作者：[朝禊ASOGI](https://space.bilibili.com/315312) · [GitHub 问题反馈](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics/issues)。本项目由 AI 辅助开发。
 
 <details>
 <summary>赞赏作者</summary>

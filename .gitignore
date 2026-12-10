@@ -9,3 +9,4 @@ build/
 dist/
 .ruff_cache/
 .tools/
+/docs/增量发版.md

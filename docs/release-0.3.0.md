@@ -16,7 +16,7 @@
 
 验证：78 项离线单元测试、76 项真实 WebEngine 界面检查、13 项真实键盘检查、11 项真实 WebChannel / 后台线程更新与罗马音流程检查通过。原有本地播放器 12 项验收通过，前端无脚本错误；更新链路使用固定 Release 响应与假浏览器，不改个人设置、不重启网易云。真实 GitHub 匿名接口的限流反馈已验证，通过已登录接口核对实际 Release 格式。
 
-下载包附 SHA256 校验文件和第三方许可证。更多说明见 [README](https://github.com/AsaMisogi/Cloudmusic-Lyrics-Singing#readme)，项目采用 GPLv3。
+下载包附 SHA256 校验文件和第三方许可证。更多说明见 [README](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics#readme)，项目采用 GPLv3。
 
 Windows x64 便携版构建完成，直接运行打包 EXE 的 12 项播放器验收通过；压缩包完整性、SHA256 和最终界面资源已核对，不包含个人数据、缓存和测试输出。
 

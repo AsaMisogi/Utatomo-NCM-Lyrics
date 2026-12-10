@@ -8,9 +8,9 @@ import requests
 
 from . import __version__
 
-REPOSITORY_URL = "https://github.com/AsaMisogi/Cloudmusic-Lyrics-Singing"
+REPOSITORY_URL = "https://github.com/AsaMisogi/Utatomo-NCM-Lyrics"
 RELEASES_URL = REPOSITORY_URL + "/releases/latest"
-LATEST_API = "https://api.github.com/repos/AsaMisogi/Cloudmusic-Lyrics-Singing/releases/latest"
+LATEST_API = "https://api.github.com/repos/AsaMisogi/Utatomo-NCM-Lyrics/releases/latest"
 LOG = logging.getLogger(__name__)
 
 

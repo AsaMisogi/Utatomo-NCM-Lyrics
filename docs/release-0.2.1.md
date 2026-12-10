@@ -13,4 +13,4 @@
 
 Windows x64 便携版已构建，直接运行打包 EXE 的播放器验收通过；压缩包完整性和界面资源一致性已核对，不包含个人数据。
 
-程序未做代码签名，下载包附 `SHA256SUMS.txt` 与第三方许可证。使用方法见 [README](https://github.com/AsaMisogi/Cloudmusic-Lyrics-Singing#readme)，项目采用 GPLv3。
+程序未做代码签名，下载包附 `SHA256SUMS.txt` 与第三方许可证。使用方法见 [README](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics#readme)，项目采用 GPLv3。

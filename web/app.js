@@ -612,6 +612,7 @@ new MutationObserver(() => {
   }
 }).observe(document.body, {subtree: true, attributes: true, attributeFilter: ["open"]});
 function onEvent(kind, data) {
+  if (typeof lyricExportEvent === "function" && lyricExportEvent(kind, data)) return;
   if (typeof practiceEvent === "function" && practiceEvent(kind,data)) return;
   if (kind === "playerVolume") {
     if(data.mode!==state.mode || data.request!==mixerRequest) return;
@@ -716,6 +717,7 @@ function onEvent(kind, data) {
     $("dictContent").hidden = true;
     $("correctDialog").close();
     state.lines = data.lines;
+    $("exportOpen").disabled = !data.lines.length;
     $("practiceButton").disabled = !data.lines.length;
     renderLyrics();
     if (data.source) state.lyricSource = data.source;

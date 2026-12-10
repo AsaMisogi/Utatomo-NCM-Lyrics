@@ -32,7 +32,7 @@ if sys.platform == "win32" and "--enable-features" not in chromium_flags and "Fl
 if chromium_flags:
     os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = chromium_flags.strip()
 
-from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Slot, QLockFile, Qt
+from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Slot, QLockFile, Qt, QSaveFile, QIODevice
 from PySide6.QtGui import QDesktopServices, QIcon, QFontDatabase
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWebChannel import QWebChannel
@@ -45,6 +45,7 @@ from .scroll_input import PracticeWebView
 from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
 
 from .line_edits import apply_text
+from .lyric_export import FORMATS, capture_score, build_export
 from .desktop import MainWindow, Desktop, startup
 from .portable_updates import PortableUpdates
 from .profile import apply_pending, export_backup, stage_backup, read_map, write_map
@@ -102,6 +103,8 @@ class Bridge(QObject):
         self.mode = "cloud"
         self.generation = 0
         self.lines = []
+        self.export_score = None
+        self.lyric_credit = ("练唱谱", "", 0)
         self.metadata = {
             "title": "等待音乐响起",
             "artist": "在网易云播放歌曲，或打开本地音频",
@@ -191,7 +194,7 @@ class Bridge(QObject):
         """工作线程只产出数据；Qt 信号将处理重新送回主线程。"""
         future = pool.submit(function)
         # 客户端启动不属于歌曲请求；切歌不能取消尚在排队的启动或重启。
-        if pool not in (self.launch_pool, self.update_pool) and not kind.startswith("library"):
+        if pool not in (self.launch_pool, self.update_pool) and not kind.startswith("library") and kind != "lyricExport":
             self.pending = [item for item in self.pending if not item.done()]
             self.pending.append(future)
 
@@ -379,6 +382,23 @@ class Bridge(QObject):
                     index=value if isinstance(value, int) else None,
                 ),
             )
+        elif name == "openLyricExport":
+            # 从当前可见的行取快照，导出不依赖文件、网络或正在播放的客户端。
+            title, artist, duration = self.lyric_credit
+            score = capture_score(self.lines, title, artist, duration or (
+                self.player.duration() if self.mode == "local" else 0))
+            self.export_score = score
+            self.send("exportOpened", {"title": score.title, "lines": [r["text"] for r in score.lines],
+                                       "timed": all(r["start"] is not None for r in score.lines)})
+        elif name == "closeLyricExport":
+            self.export_score = None
+        elif name == "saveLyricExport":
+            score = self.export_score
+            if score is None:
+                raise ValueError("请重新打开歌词导出窗口。")
+            # 图片排版和压缩可能较久。任务只读取快照，不占用播放或注音线程。
+            self._work(self.network_pool, "lyricExport", lambda: build_export(score, value),
+                       extra={"score": score})
         elif name in ("backupExport", "backupImport"):
             if name == "backupExport":
                 if not self.library:
@@ -722,6 +742,21 @@ class Bridge(QObject):
         self.send("loop", {"enabled": False})
         self.send("reset", {})
 
+    def _save_export(self, result):
+        """保存窗口由用户决定目的地；取消可继续调选项，写入不完整时保留原文件。"""
+        ext, stem, content = result
+        label = "分页 PNG 图片压缩包" if ext == "zip" else FORMATS[ext]
+        path, _ = QFileDialog.getSaveFileName(self.window, "保存" + label, stem + "." + ext,
+                                               f"{label} (*.{ext})")
+        if not path:
+            self.send("exportCancelled", {})
+            return
+        dest = QSaveFile(path)
+        if not dest.open(QIODevice.OpenModeFlag.WriteOnly) or dest.write(content) != len(content) or not dest.commit():
+            self.send("error", {"operation": "saveLyricExport", "message": "未能保存：" + dest.errorString()})
+            return
+        self.send("exportSaved", {"name": Path(path).name})
+
     def _current_library_track(self):
         """永远取音频的身份，不使用 self.song_id（它可能只是手选歌词版本）。"""
         if self.mode == "local" and self.audio_path:
@@ -1051,12 +1086,17 @@ class Bridge(QObject):
                 annotated[i]=edited
             return annotated
         self.send("busy", {"message": "正在生成离线注音…"})
+        # 候选曲目与正在播放的音频可能不同。让署名随这批歌词一起生效；
+        # 即使下一版还在下载，导出眼前的旧谱也不会冠上新歌名。
+        track = next((s for s in self.candidates if self.song_id and str(s["id"]) == str(self.song_id)),
+                     self.metadata if self.audio_path and self.mode == "local" or self.identity else {})
+        credit = (track.get("title") or "练唱谱", track.get("artist") or "", track.get("duration") or 0)
         self._work(
             self.language_pool,
             "annotated",
             prepare,
             self.generation,
-            {"source": source, "timingIssues": issues or []},
+            {"source": source, "timingIssues": issues or [], "credit": credit},
         )
 
     def _fetch_lyrics(self, song_id, automatic=False):
@@ -1177,6 +1217,9 @@ class Bridge(QObject):
                     self.send("libraryNotice", {"message": "已向网易云发送播放请求，等待客户端确认…"})
             elif task == "update":
                 self._finish_update(data)
+            elif task == "lyricExport":
+                if self.export_score is extra["score"]:
+                    self._save_export(data)
             elif task == "playerVolume":
                 if extra["mode"] == self.mode: self.send("playerVolume",{**extra,**data})
             elif task == "clientPrepare":
@@ -1198,6 +1241,10 @@ class Bridge(QObject):
                     self.metadata["cover"] = data
                     self.send("cover", {"cover": data})
             elif task == "failure":
+                if data.get("task") == "lyricExport":
+                    if self.export_score is extra["score"]:
+                        self.send("error", dict(data, operation="saveLyricExport"))
+                    return
                 if data.get("task")=="playerVolume":
                     if extra["mode"]==self.mode:
                         self.send("playerVolume",{**extra,"message":"未能读取应用音量，请重新打开音量面板。"})
@@ -1252,6 +1299,8 @@ class Bridge(QObject):
                 self.lines = data
                 self.send("readingCorrected", {"lines": data, "token": extra["token"]})
             elif task in ("annotated", "translated"):
+                if task == "annotated":
+                    self.lyric_credit = extra["credit"]
                 for i,line in enumerate(data):
                     line["segments"]=self.practice.get("segments",{}).get(self._segment_key(line,i),{})
                 self.lines = data

@@ -96,14 +96,14 @@ class UpdateTests(unittest.TestCase):
     def test_website_relative_url_numeric_comparison_and_old_version(self):
         for tag, expected in (("v0.10.0", "available"), ("0.3.0", "current"), ("v0.2.1", "current")):
             with self.subTest(tag=tag), patch("utatomo.updates.requests.get", side_effect=[
-                    requests.ConnectionError(), self.website("/AsaMisogi/Cloudmusic-Lyrics-Singing/releases/tag/" + tag)]):
-                self.assertEqual(check_update()["status"], expected)
+                    requests.ConnectionError(), self.website("/AsaMisogi/Utatomo-NCM-Lyrics/releases/tag/" + tag)]):
+                self.assertEqual(check_update("0.3.0")["status"], expected)
 
     def test_website_rejects_login_proxy_external_and_nonstable_redirects(self):
         for location in ("https://evil.example/releases/tag/v9.0.0", "https://github.com/other/repo/releases/tag/v9.0.0",
                          REPOSITORY_URL + "/releases/tag/v0.4.0-rc.1", REPOSITORY_URL + "/releases/tag/v0.4.0/extra",
                          REPOSITORY_URL + "/releases/tag/v0.4.0?redirect=evil", "http://github.com/login",
-                         "https://github.com/login", "https://user@github.com/AsaMisogi/Cloudmusic-Lyrics-Singing/releases/tag/v0.4.0",
+                         "https://github.com/login", "https://user@github.com/AsaMisogi/Utatomo-NCM-Lyrics/releases/tag/v0.4.0",
                          REPOSITORY_URL + "/releases/tag/%2Fv0.4.0", REPOSITORY_URL + "/releases/tag/v0.4.0#fragment"):
             with self.subTest(location=location), patch("utatomo.updates.requests.get", side_effect=[
                     requests.Timeout(), self.website(location)]):

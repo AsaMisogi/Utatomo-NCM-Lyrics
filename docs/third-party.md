@@ -20,7 +20,7 @@
 | psutil | 精确识别网易云进程、校验进程身份并等待退出 | [giampaolo/psutil](https://github.com/giampaolo/psutil)，BSD 3-Clause |
 | uv | 项目私有依赖安装 | [astral-sh/uv](https://github.com/astral-sh/uv)，MIT / Apache 2.0 |
 
-项目源码采用 GPLv3，见根目录 `LICENSE`。Windows 便携包的 `THIRD-PARTY-LICENSES/` 包含依赖许可原文与版本清单。Qt 使用独立动态库，位于 `_internal/`，未修改其实现。源码与构建脚本在 [项目仓库](https://github.com/AsaMisogi/Cloudmusic-Lyrics-Singing) 提供；第三方组件仍按各自许可分发。
+项目源码采用 GPLv3，见根目录 `LICENSE`。Windows 便携包的 `THIRD-PARTY-LICENSES/` 包含依赖许可原文与版本清单。Qt 使用独立动态库，位于 `_internal/`，未修改其实现。源码与构建脚本在 [项目仓库](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics) 提供；第三方组件仍按各自许可分发。
 
 ## 资源服务
 
