@@ -30,6 +30,8 @@ function lyricExportEvent(kind, data) {
     for (const option of $("exportFormat").options) option.disabled = !exportTimed && ["lrc","srt","vtt"].includes(option.value);
     $("exportReading").value = !$("rubyToggle").checked ? "none" : state.romaji ? "roman" : "kana";
     $("exportTranslation").checked = $("translationToggle").checked;
+    $("exportNotesChoice").hidden = !data.hasNotes;
+    $("exportNotes").checked = false;
     $("exportSegments").checked = $("exportAll").checked = true;
     const start = Math.min(exportLabels.length, Math.max(1, state.active + 1));
     for (const id of ["exportFirst", "exportLast"]) {
@@ -65,5 +67,5 @@ $("exportForm").onsubmit = event => {
   exportBusy = true; updateExportForm();
   action("saveLyricExport", {format: $("exportFormat").value, reading: $("exportReading").value,
     first: part ? Number($("exportFirst").value) : 1, last: part ? Number($("exportLast").value) : exportLabels.length,
-    segments: $("exportSegments").checked, translation: $("exportTranslation").checked});
+    segments: $("exportSegments").checked, translation: $("exportTranslation").checked, notes: $("exportNotes").checked});
 };

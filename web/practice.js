@@ -5,7 +5,7 @@ function drawSegments(row,line){
   let strip=row.querySelector('.segment-strip');
   row.classList.toggle('manual-reading',!!text);
   if(!text){strip?.remove();return;}
-  if(!strip){strip=document.createElement('div');strip.className='segment-strip';row.prepend(strip);}
+  if(!strip){strip=document.createElement('div');strip.className='segment-strip';row.querySelector('.lyric-original').before(strip);}
   // 保持读音可复制，额外的呼吸间距交给样式，不把空格写回练唱稿。
   strip.replaceChildren();
   text.split('/').forEach((part,i)=>{
@@ -43,20 +43,28 @@ function practiceEvent(kind,data){
   }else if(kind==='segmentEditor'){
     segmentGeneration=data.generation;
     $('segmentLine').replaceChildren(...state.lines.map((l,i)=>new Option(`${i+1}. ${l.text}`,i)));
-    $('segmentLine').value=data.index??Math.max(0,state.active);fillSegment();$('segmentDialog').showModal();
+    $('segmentLine').value=data.index??Math.max(0,state.active);fillSegment();
+    setEditorTab(data.tab==='notes');$('segmentDialog').showModal();
+    $(data.tab==='notes'?'noteInput':'segmentOriginal').focus();
   }else if(kind==='segmentsSaved'){
     if(state.lines[data.index]){
       const row=lyricRows[data.index],line=data.line;
       state.lines[data.index]=line;
       const original=row.querySelector('.lyric-original');
-      original.replaceChildren();appendLineTokens(original,line);drawSegments(row,line);
-      row.setAttribute('aria-label',line.text);
+      original.replaceChildren();appendLineTokens(original,line);
+      if(!line.text) original.textContent='· · ·';
+      drawSegments(row,line);drawLineNotes(row,line);
+      row.setAttribute('aria-label',line.text || '间奏');
+      if(state.tokenLine===data.index){
+        state.token=null;state.tokenLine=-1;$('dictEmpty').hidden=false;$('dictContent').hidden=true;
+      }
       activeTokens=Array.from(lyricRows[state.active]?.querySelectorAll('.token-base')||[]);
       updateHighlight(estimatedPosition());
     }
     $('segmentForm').querySelector('.primary-button').disabled=false;
-    $('segmentDialog').close();toast('分段已保存');
+    $('segmentDialog').close();toast('本句已保存');
   }else if(kind==='error' && ['pasteLyrics','saveSegments'].includes(data.operation)){
+    if(Number.isInteger(data.retryGeneration))segmentGeneration=data.retryGeneration;
     $('segmentForm').querySelector('.primary-button').disabled=false;
     $(data.operation==='pasteLyrics'?'pasteError':'segmentError').textContent=data.message;
   }else return false;
@@ -73,9 +81,10 @@ function fillSegment(){
     el.value=line.segments?.[key]||autoReadings[key];
   }
   $('segmentError').textContent='';
+  loadNoteDraft(line.segments?.notes || []);
   $('segmentForm').querySelector('.primary-button').disabled=false;
 }
-for(const el of document.querySelectorAll('#segmentForm input'))el.onfocus=()=>cutField=el;
+for(const el of document.querySelectorAll('#lineTextFields input'))el.onfocus=()=>cutField=el;
 $('insertCut').onclick=()=>{
   const pos=cutField.selectionStart;
   if(pos===0||pos===cutField.value.length||cutField.value.slice(pos-1,pos+1).includes('/')){
@@ -87,7 +96,7 @@ $('resetSentence').onclick=()=>{
   const line=state.lines[Number($('segmentLine').value)];
   $('segmentOriginal').value=line.editSource?.text??line.text;
   $('segmentKana').value=$('segmentRoman').value='';resetReadings=true;
-  $('segmentError').textContent='保存后恢复原文和自动注音。';
+  $('segmentError').textContent='保存后恢复原文和自动注音，笔记保留。';
 };
 for(const button of document.querySelectorAll('[data-pref]'))button.onclick=()=>{
   for(const tab of document.querySelectorAll('[data-pref]')){
@@ -101,13 +110,14 @@ $('backupExport').onclick=()=>action('backupExport',JSON.parse(localStorage.getI
 $('backupImport').onclick=()=>action('backupImport');
 $('pasteOpen').onclick=()=>{$('pasteError').textContent='';$('pasteDialog').showModal();$('pasteText').focus();};
 $('pasteForm').onsubmit=e=>{e.preventDefault();action('pasteLyrics',$('pasteText').value);};
-$('segmentsOpen').onclick=()=>{if(state.lines.length)action('editSegments');else toast('请先导入或播放有歌词的歌曲。',true);};
+$('segmentsOpen').onclick=()=>{if(state.lines.length)openLineEditor(Math.max(0,state.active));else toast('请先导入或播放有歌词的歌曲。',true);};
 $('segmentLine').onchange=fillSegment;
 $('segmentForm').onsubmit=e=>{
   e.preventDefault();
   const idx=Number($('segmentLine').value),line=state.lines[idx];
   if(!line)return;
-  const fields={original:$('segmentOriginal').value};
+  if(!commitPendingNote())return;
+  const fields={original:$('segmentOriginal').value,notes:[...draftNotes],clearText:!$('segmentOriginal').value.trim()};
   // 自动填入的读音不算手动修正，否则日后改字或修正词典读音时会被旧文本覆盖。
   for(const [id,key] of [['segmentKana','kana'],['segmentRoman','roman']]){
     const v=$(id).value;

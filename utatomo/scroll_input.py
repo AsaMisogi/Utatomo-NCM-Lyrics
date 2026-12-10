@@ -10,6 +10,8 @@ import sys
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, Qt
 from PySide6.QtGui import QGuiApplication, QWheelEvent
 from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWebEngineCore import QWebEngineContextMenuRequest, QWebEnginePage
+from PySide6.QtWidgets import QMenu
 
 
 QT_LINE_PX = 20
@@ -98,6 +100,8 @@ class PracticeWebView(QWebEngineView):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._text_menu)
         if sys.platform == "win32":
             self._wheel_units = _WheelUnits(self)
             # 页面更换或重载时 Qt 可能更换代理；同一个对象重复安装仍只保留一个过滤器。
@@ -108,3 +112,26 @@ class PracticeWebView(QWebEngineView):
         receiver = self.focusProxy()
         if receiver is not None:
             receiver.installEventFilter(self._wheel_units)
+
+    def _text_menu(self, pos):
+        """歌词菜单由页面命中具体行；输入框继续执行 Qt 原生编辑动作，保留选区和撤销栈。"""
+        request = self.lastContextMenuRequest()
+        if not request or not (request.isContentEditable() or request.selectedText()):
+            return
+        flags = request.editFlags()
+        flag, action = QWebEngineContextMenuRequest.EditFlag, QWebEnginePage.WebAction
+        menu = QMenu(self)
+        items = (("撤销", flag.CanUndo, action.Undo), ("重做", flag.CanRedo, action.Redo),
+                 ("剪切", flag.CanCut, action.Cut), ("复制", flag.CanCopy, action.Copy),
+                 ("粘贴", flag.CanPaste, action.Paste), ("全选", flag.CanSelectAll, action.SelectAll))
+        for label, enabled, command in items:
+            if not request.isContentEditable() and not (command == action.Copy and request.selectedText()):
+                continue
+            item = menu.addAction(label)
+            item.setEnabled(bool(flags & enabled))
+            item.triggered.connect(lambda checked=False, cmd=command: self.triggerPageAction(cmd))
+        if not menu.isEmpty():
+            menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            menu.popup(self.mapToGlobal(pos))
+        else:
+            menu.deleteLater()

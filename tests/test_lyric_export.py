@@ -43,6 +43,15 @@ class ExportTests(unittest.TestCase):
         row = json.loads(self.export("json", first=2, last=2, reading="none", segments=False, translation=False))["lines"][0]
         self.assertFalse({"readings","segmentedText","tokens","translation"} & row.keys())
 
+    def test_notes_are_opt_in_even_without_readings(self):
+        self.score.lines[0]["segments"]["notes"] = ["换气", "尾音"]
+        for fmt in ("lrc", "vtt", "srt", "md", "txt", "json"):
+            self.assertNotIn("换气", self.export(fmt, last=1))
+            body = self.export(fmt, last=1, reading="none", segments=False, notes=True)
+            self.assertIn("尾音", body)
+            if fmt == "json":
+                self.assertEqual(json.loads(body)["lines"][0]["notes"], ["换气", "尾音"])
+
     def test_subtitles_excerpt_interlude_and_final_end(self):
         srt = self.export("srt", first=2, last=2)
         self.assertIn("1\n00:00:02,125 --> 00:00:05,500\n風/よ", srt)

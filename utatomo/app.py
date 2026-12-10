@@ -44,7 +44,7 @@ from PySide6.QtWebEngineCore import (
 from .scroll_input import PracticeWebView
 from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
 
-from .line_edits import apply_text
+from .line_edits import apply_text, note_tags
 from .lyric_export import FORMATS, capture_score, build_export
 from .desktop import MainWindow, Desktop, startup
 from .portable_updates import PortableUpdates
@@ -102,6 +102,8 @@ class Bridge(QObject):
         self.window = window
         self.mode = "cloud"
         self.generation = 0
+        self.score_generation = 0
+        self.score_context = None
         self.lines = []
         self.export_score = None
         self.lyric_credit = ("练唱谱", "", 0)
@@ -188,6 +190,9 @@ class Bridge(QObject):
 
     def send(self, kind: str, data):
         if self.ready:
+            if kind in ("lyrics", "segmentsSaved", "readingCorrected"):
+                self.score_generation = self.generation
+                data = dict(data, generation=self.generation)
             self.event.emit(kind, json.dumps(data, ensure_ascii=False))
 
     def _work(self, pool, kind, function, generation=None, extra=None):
@@ -349,13 +354,18 @@ class Bridge(QObject):
             fields = {
                 k: str(value.get(k, "")).strip() for k in ("original", "kana", "roman")
             }
+            if fields["original"] == line.get("editSource", line)["text"]:
+                fields["original"] = ""
             if any(
                 v and (len(v) > 2000 or any(not part.strip() for part in v.split("/")))
                 for v in fields.values()
             ):
                 raise ValueError("斜线之间不能为空，每项最多 2000 字。")
-            if fields["original"] == line.get("editSource", line)["text"]:
-                fields["original"] = ""
+            if value.get("clearText") and not fields["original"] and line.get("editSource", line)["text"]:
+                fields["clearText"] = True
+            tags = note_tags(value.get("notes", line.get("segments", {}).get("notes", [])))
+            if tags:
+                fields["notes"] = tags
             key = self._segment_key(line, idx)
             edited = apply_text(line, fields)
             self.generation += 1
@@ -375,13 +385,24 @@ class Bridge(QObject):
                 {"index": idx, "key": key, "fields": fields},
             )
         elif name == "editSegments":
+            # 右键命中的是当时屏幕上的行；切歌或换版本后不把同一行号解释为新歌词。
+            target = value if isinstance(value, dict) else {}
+            if target and (target.get("generation") != self.score_generation or
+                           self.score_context != (self._reading_scope(), self.selected_version)):
+                raise ValueError("歌词已改变，请重新选择要编辑的句子。")
             self.send(
                 "segmentEditor",
                 dict(
                     generation=self.generation,
-                    index=value if isinstance(value, int) else None,
+                    index=target.get("index", value if isinstance(value, int) else None),
+                    tab=target.get("tab", "text"),
                 ),
             )
+        elif name == "copyLyric":
+            if value.get("generation") != self.score_generation or not 0 <= value["index"] < len(self.lines):
+                raise ValueError("歌词已改变，请重新选择。")
+            QApplication.clipboard().setText(self.lines[value["index"]]["text"])
+            self.send("notice", {"message": "已复制本句原文。"})
         elif name == "openLyricExport":
             # 从当前可见的行取快照，导出不依赖文件、网络或正在播放的客户端。
             title, artist, duration = self.lyric_credit
@@ -389,6 +410,7 @@ class Bridge(QObject):
                 self.player.duration() if self.mode == "local" else 0))
             self.export_score = score
             self.send("exportOpened", {"title": score.title, "lines": [r["text"] for r in score.lines],
+                                       "hasNotes": any(r["segments"].get("notes") for r in score.lines),
                                        "timed": all(r["start"] is not None for r in score.lines)})
         elif name == "closeLyricExport":
             self.export_score = None
@@ -588,6 +610,7 @@ class Bridge(QObject):
                 # _open_audio 可能触发同名歌词注音，作废该任务，保留用户当前版本。
                 self.generation += 1
                 self.lines, self.metadata = lines, metadata
+                self.score_context = (self._reading_scope(), self.selected_version)
                 self.player.setPosition(int(position))
                 self.send("track", metadata)
                 self.send("lyrics", {"lines": lines, "source": "客户端本地音频"})
@@ -1257,7 +1280,7 @@ class Bridge(QObject):
                     self.send("libraryError", data)
                     return
                 if data.get("task") == "lineEdited":
-                    self.send("error",dict(data,operation="saveSegments"))
+                    self.send("error",dict(data,operation="saveSegments",retryGeneration=self.generation))
                     return
                 if data.get("task") == "corrected":
                     self.send("correctError", data)
@@ -1288,7 +1311,7 @@ class Bridge(QObject):
                 try:
                     self._save_practice("segments",saved)
                 except OSError as exc:
-                    self.send("error",{"message":str(exc),"operation":"saveSegments"})
+                    self.send("error",{"message":str(exc),"operation":"saveSegments","retryGeneration":self.generation})
                     return
                 self.lines[extra["index"]]=data
                 if self.desktop: self.desktop.last=None
@@ -1301,6 +1324,7 @@ class Bridge(QObject):
             elif task in ("annotated", "translated"):
                 if task == "annotated":
                     self.lyric_credit = extra["credit"]
+                    self.score_context = (self._reading_scope(), self.selected_version)
                 for i,line in enumerate(data):
                     line["segments"]=self.practice.get("segments",{}).get(self._segment_key(line,i),{})
                 self.lines = data

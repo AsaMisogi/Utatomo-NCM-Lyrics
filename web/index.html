@@ -17,12 +17,17 @@
     <script src="theme.js" defer></script>
     <script src="app.js" defer></script>
     <script src="practice.js" defer></script>
+    <script src="line-tools.js" defer></script>
+    <link rel="stylesheet" href="line-tools.css" />
     <script src="lyric-export.js" defer></script>
     <script src="library.js" defer></script>
   </head>
   <body>
     <svg class="icon-defs" aria-hidden="true">
       <defs>
+        <symbol id="i-note" viewBox="0 0 24 24"><path d="M4 5h16v10l-5 5H4zM14 20v-6h6M8 9h8"/></symbol>
+        <symbol id="i-edit" viewBox="0 0 24 24"><path d="m4 16 12-12 4 4L8 20l-5 1ZM13 7l4 4"/></symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24"><path d="M8 8h12v13H8zM16 5V3H4v13h2"/></symbol>
         <symbol id="i-cloud" viewBox="0 0 24 24">
           <path d="M7 18h11a4 4 0 0 0 .2-8A6 6 0 0 0 6.6 8.2 5 5 0 0 0 7 18Z" />
         </symbol>
@@ -343,6 +348,8 @@
 <div class="pref-layout"><nav class="pref-nav" aria-label="设置分类"><button data-pref="practice" aria-pressed="true">阅读与播放</button><button data-pref="theme" aria-pressed="false">主题配色</button><button data-pref="desktop" aria-pressed="false">桌面歌词</button><button data-pref="system" aria-pressed="false">启动与备份</button><button data-pref="client" aria-pressed="false">连接与更新</button></nav><div class="pref-body"><section id="pref-practice"><h3>阅读与播放</h3><label class="setting-row"><span>点击歌词后立即播放</span><input id="playOnLyricSeek" type="checkbox" checked /></label>
       <label class="setting-row"><span>浏览其他歌词后，4 秒自动回到当前句</span><input id="resumeAfterBrowse" type="checkbox" /></label>
       <p class="muted">手动浏览后，点「回到当前歌词」可立即恢复跟随。</p>
+      <label class="setting-row"><span>笔记标签位置</span><select id="notePosition"><option value="below">歌词下方</option><option value="above">歌词上方</option></select></label>
+      <label class="setting-row"><span>笔记只显示图标，悬停时展开</span><input id="compactNotes" type="checkbox"></label>
       <label class="setting-row lyric-font-setting" for="lyricFont"><span>歌词文本字体</span><select id="lyricFont" aria-describedby="lyricFontHint"><option value="">默认 · 统一黑体</option></select></label>
       <p id="lyricFontHint" class="muted">使用本机已安装的字体；原文即时预览，注音保持清晰易读的字体。</p>
       <p id="lyricFontPreview" class="lyric-font-preview" aria-label="歌词字体预览">作词・作詞　黄家驹・黃家駒<br />君と歌う　You belong to me</p>
@@ -416,7 +423,7 @@
         </select></label>
         <label>注音<select id="exportReading"><option value="kana">假名 / 音标 / 粤拼</option><option value="roman">罗马音 / 音标 / 粤拼</option><option value="both">两种日语读法 / 音标 / 粤拼</option><option value="none">不含注音</option></select></label>
       </div>
-      <div class="export-checks"><label><input type="checkbox" id="exportSegments" checked> 保留手动分段</label><label><input type="checkbox" id="exportTranslation" checked> 附上译文</label></div>
+      <div class="export-checks"><label><input type="checkbox" id="exportSegments" checked> 保留手动分段</label><label><input type="checkbox" id="exportTranslation" checked> 附上译文</label><label id="exportNotesChoice" hidden><input type="checkbox" id="exportNotes"> 附上笔记</label></div>
       <fieldset id="exportScope"><legend>导出范围</legend>
         <label><input type="radio" name="scope" id="exportAll" checked> 整首歌词</label>
         <label><input type="radio" name="scope" id="exportExcerpt"> 节选几句</label>
@@ -425,13 +432,28 @@
       <p id="exportHint" class="muted"></p><p id="exportError" role="alert"></p>
       <div class="dialog-actions"><span id="exportCount" role="status"></span><button type="button" class="outline-button close-dialog">取消</button><button id="exportSave" class="primary-button">选择保存位置…</button></div>
     </form></dialog>
+    <div id="lineMenu" popover role="menu" aria-label="本句操作">
+      <div id="lineMenuTitle" class="menu-caption"></div>
+      <button role="menuitem" data-line-action="edit"><svg aria-hidden="true"><use href="#i-edit"/></svg>编辑本句</button>
+      <button role="menuitem" data-line-action="notes"><svg aria-hidden="true"><use href="#i-note"/></svg>添加笔记标签</button>
+      <button role="menuitem" data-line-action="copy"><svg aria-hidden="true"><use href="#i-copy"/></svg>复制本句原文</button>
+      <button role="menuitem" data-line-action="play"><svg aria-hidden="true"><use href="#i-play"/></svg>从本句播放</button>
+      <button role="menuitem" data-line-action="loop"><svg aria-hidden="true"><use href="#i-repeat"/></svg>循环本句</button>
+    </div>
+    <div id="noteTip" popover="manual" role="tooltip"></div>
     <dialog id="segmentDialog" aria-labelledby="segmentTitle"><form id="segmentForm">
       <div class="modal-title"><h2 id="segmentTitle">编辑练唱句</h2><button type="button" class="close-dialog icon-button" aria-label="关闭">×</button></div>
       <label>歌词行<select id="segmentLine"></select></label>
-      <label>练唱原文<input id="segmentOriginal" maxlength="2000" required></label>
+      <div class="editor-switch" role="group" aria-label="本句编辑内容"><button type="button" id="lineTextTab" aria-pressed="true">原文与注音</button><button type="button" id="lineNotesTab" aria-pressed="false">笔记标签</button></div>
+      <section id="lineTextFields">
+      <label>练唱原文<input id="segmentOriginal" maxlength="2000" placeholder="留空清除本句文字，保留时间位置"></label>
       <label>假名 / 注音<input id="segmentKana" maxlength="2000"></label>
       <label>音译 / 罗马音<input id="segmentRoman" maxlength="2000"></label>
-      <div class="cut-tools"><button type="button" id="insertCut">＋ 插入分隔线</button><span>先点选文字中的位置，再分段。</span></div>
+      <div class="cut-tools"><button type="button" id="insertCut">＋ 插入分隔线</button><span>在文字间插入 / 标记分段。</span></div></section>
+      <section id="lineNoteFields" hidden><label for="noteInput">添加标签</label>
+        <div class="note-entry"><input id="noteInput" placeholder="例如：换气、轻唱、尾音延长" maxlength="80"><button type="button" class="outline-button" id="noteAdd">添加</button></div>
+        <div id="noteDraft" aria-label="本句笔记"></div><p class="muted">每个标签记一个提示。按 Enter 添加，点标签旁的 × 移除。</p>
+      </section>
       <p id="segmentError" role="alert"></p><div class="dialog-actions"><button type="button" id="resetSentence">恢复原句</button><button class="primary-button">保存本句</button></div>
     </form></dialog>
     <dialog id="updateDialog" aria-labelledby="updateTitle" aria-describedby="updateDescription">
@@ -487,7 +509,7 @@
         <p class="muted">
           只修正当前歌曲、当前句中的这个词，不影响其他位置或歌曲。留空恢复歌曲读音或词典读法。
         </p>
-        <button id="saveReading" class="primary-button" type="submit">保存注音</button>
+        <div class="dialog-actions"><button id="correctWholeLine" class="outline-button" type="button">编辑整句与笔记…</button><button id="saveReading" class="primary-button" type="submit">保存注音</button></div>
       </form>
     </dialog>
     <dialog id="supportDialog" aria-labelledby="supportTitle" aria-describedby="supportHint">
@@ -513,7 +535,8 @@
           打开音频后，自动加载同名 .lrc / .yrc 和 .zh.lrc
           译文。也可通过歌词工具手动导入。原文、注音和译文可以同时显示。
         </p>
-        <h3>编辑一句或放到桌面</h3><p>将指针移到要练的歌词行，点「分段」。在已有文字里插入 /，或直接改字。播放器上的「桌面歌词」可以显示或隐藏浮窗；勾选旁边的「钉住」让鼠标穿透。悬停歌词三秒后点小锁即可解锁，再用滚轮调字号或右键改样式。</p>
+        <h3>修改一句，记下难点</h3><p>右键歌词选「编辑本句」，或点行尾的「编辑」。可以增删文字、改读音，用 / 标记分段。在「笔记标签」里可为同一句记下多个提示。查词时，点「修正注音 → 编辑整句与笔记」也能修改所选词所在行。标签位置和图标模式在「设置 → 阅读与播放」。</p>
+        <h3>把歌词放到桌面</h3><p>点播放器上的「桌面歌词」显示或隐藏浮窗；勾选「钉住」让鼠标穿透。悬停歌词三秒后点小锁即可解锁，再用滚轮调字号或右键改样式。</p>
         <h3>精细定位</h3>
         <p>
           点击歌词默认跳到句首并播放，可在「设置」关闭自动播放。手动浏览默认持续停留，点击「回到当前歌词」恢复跟随；设置中可开启 4 秒自动返回。注音、译文、罗马音、粤拼与词典在「练唱谱」旁直接切换；来源和时间轴说明见左栏「播放信息」。按 L 开启单句循环。按 [ 设置 A 点，按 ] 设置 B 点。←

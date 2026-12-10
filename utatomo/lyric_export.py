@@ -35,7 +35,7 @@ def capture_score(lines, title, artist, duration):
     return Score(title or "练唱谱", artist, duration or 0, rows)
 
 
-def _project(line, reading, cuts, translation):
+def _project(line, reading, cuts, translation, notes=False):
     """原文与两种手写读音的断点相互独立，不把原文的字数当成读音的字数。"""
     fields = line["segments"]
     row = {k: line[k] for k in ("text", "start", "end", "timing", "words")}
@@ -43,6 +43,9 @@ def _project(line, reading, cuts, translation):
         row["segmentedText"] = fields["original"]
     if translation and line["translation"]:
         row["translation"] = line["translation"]
+    # 私人练唱笔记与原文、译文各自独立；明确勾选后才写入分享文件。
+    if notes and fields.get("notes"):
+        row["notes"] = list(fields["notes"])
     if reading == "none":
         return row
     modes = ("kana", "roman") if reading == "both" else (reading,)
@@ -75,7 +78,8 @@ def _project(line, reading, cuts, translation):
 def _layers(row):
     """人读格式按原文、所选读音、译文排列；两种模式相同的 IPA / 粤拼只显示一次。"""
     return [row.get("segmentedText", row["text"]), *dict.fromkeys(row.get("readings", {}).values()),
-            *([row["translation"]] if row.get("translation") else [])]
+            *([row["translation"]] if row.get("translation") else []),
+            *(["笔记：" + " · ".join(row["notes"])] if row.get("notes") else [])]
 
 
 def _stamp(ms, fmt):
@@ -109,7 +113,7 @@ def build_export(score, options):
         raise ValueError("请选择有效的导出格式和注音。")
     if not (type(first) is type(last) is int and 1 <= first <= last <= len(score.lines)):
         raise ValueError("请选择有效的起止句。")
-    rows = [_project(line, reading, options["segments"], options["translation"])
+    rows = [_project(line, reading, options["segments"], options["translation"], options.get("notes", False))
             for line in score.lines[first-1:last]]
     if fmt in TIMED and any(r["start"] is None for r in rows):
         raise ValueError("所选歌词没有时间标签，请改用 TXT、Markdown、JSON 或图片。")

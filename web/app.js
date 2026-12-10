@@ -7,6 +7,8 @@ const playbackClock = new PlaybackClock();
 const state = {
   mode: "cloud",
   lines: [],
+  scoreGeneration: 0,
+  tokenLine: -1,
   lyricSource: "",
   position: 0,
   duration: 0,
@@ -229,6 +231,7 @@ function appendLineTokens(original, line) {
         // 保留查词位置的视觉反馈；只更新两枚词节点，不重排本句、不干扰逐字进度。
         document.querySelector(".token.looked-up")?.classList.remove("looked-up");
         span.classList.add("looked-up");
+        state.tokenLine = Number(span.closest(".lyric-line").dataset.index);
         showWord(current);
       }
     });
@@ -254,8 +257,8 @@ function renderLyrics() {
     row.append(original);
     drawSegments(row,line);
     const edit=document.createElement("button");
-    edit.type="button";edit.className="edit-line";edit.textContent="分段";edit.setAttribute("aria-label","编辑本句原文与分段");
-    edit.onclick=event=>{event.stopPropagation();action("editSegments",index);};
+    edit.type="button";edit.className="edit-line";edit.textContent="编辑";edit.setAttribute("aria-label","编辑本句原文、注音、分段与笔记");
+    edit.onclick=event=>{event.stopPropagation();openLineEditor(index);};
     row.append(edit);
     if (line.translation) {
       const translated = document.createElement("div");
@@ -269,6 +272,7 @@ function renderLyrics() {
       }
       row.append(translated);
     }
+    drawLineNotes(row,line);
     const jump = () => {
       if (line.start !== null) seek(line.start + state.offset, true);
       else { action("desktopLine",index); toast("已选中这一句 · 纯文本无时间轴"); }
@@ -612,6 +616,8 @@ new MutationObserver(() => {
   }
 }).observe(document.body, {subtree: true, attributes: true, attributeFilter: ["open"]});
 function onEvent(kind, data) {
+  if (["lyrics","segmentsSaved","readingCorrected"].includes(kind) && Number.isInteger(data.generation))
+    state.scoreGeneration = data.generation;
   if (typeof lyricExportEvent === "function" && lyricExportEvent(kind, data)) return;
   if (typeof practiceEvent === "function" && practiceEvent(kind,data)) return;
   if (kind === "playerVolume") {
@@ -712,6 +718,9 @@ function onEvent(kind, data) {
     fill("songVersion", data.songs.map(s => ({id: String(s.id), label: `${s.title} · ${s.artist}${s.album ? ' · ' + s.album : ''}`})), String(data.songId || ""), "等待匹配");
     fill("lyricVersion", data.versions, data.selected, "等待歌词");
   } else if (kind === "lyrics") {
+    closeLineTools();
+    if ($("segmentDialog").open) { $("segmentDialog").close(); toast("歌词已切换，请在新谱面选择要编辑的句子。"); }
+    state.tokenLine = -1;
     state.token = null;
     $("dictEmpty").hidden = false;
     $("dictContent").hidden = true;
@@ -838,6 +847,8 @@ function savePreferences() {
         cantonese: state.cantonese,
         size: $("fontSize").value,
         lyricFont: state.lyricFont,
+        notePosition: $("notePosition").value,
+        compactNotes: $("compactNotes").checked,
         follow: state.follow,
         followMode: state.followMode,
         playOnLyricSeek: state.playOnLyricSeek,
@@ -1152,7 +1163,7 @@ function acceptsPlaybackShortcut(e) {
   const editing = target.isContentEditable || target.closest("[contenteditable]:not([contenteditable='false'])") ||
     target.tagName === "TEXTAREA" ||
     (target.tagName === "INPUT" && !["checkbox", "radio", "range", "button", "submit", "reset"].includes(target.type));
-  return !target.closest("#playerVolumePanel") && !editing && !e.isComposing && !document.querySelector("dialog[open]");
+  return !target.closest("#playerVolumePanel,#lineMenu,.line-notes") && !editing && !e.isComposing && !document.querySelector("dialog[open]");
 }
 document.addEventListener("keydown", (e) => {
   if (!acceptsPlaybackShortcut(e)) return;
@@ -1193,6 +1204,8 @@ document.querySelector(".brand img").ondblclick = () => action("chime");
 
 try {
   const p = JSON.parse(localStorage.getItem("utatomo-display") || "{}");
+  $("notePosition").value = p.notePosition === "above" ? "above" : "below";
+  $("compactNotes").checked = p.compactNotes === true;
   Theme.restore(p.theme);
   if (p.ruby !== undefined) $("rubyToggle").checked = p.ruby;
   // 旧配置缺少此字段时维持默认关闭，先读完全部偏好再持久化。

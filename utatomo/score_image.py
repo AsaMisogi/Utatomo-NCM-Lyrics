@@ -19,7 +19,9 @@ def render_images(title, artist, rows, layers):
         fragments.append('<p class="lyric">' + esc(values[0] or "· · ·")
                          + "".join('<br/><span class="note">' + esc(v) + "</span>" for v in notes)
                          + ('<br/><span class="trans">' + esc(row["translation"]) + "</span>"
-                            if row.get("translation") else "") + "</p>")
+                            if row.get("translation") else "")
+                         + ('<br/><span class="trans">' + esc(values[-1]) + "</span>"
+                            if row.get("notes") else "") + "</p>")
     doc = QTextDocument()
     doc.setDocumentMargin(54)
     wrap = doc.defaultTextOption()

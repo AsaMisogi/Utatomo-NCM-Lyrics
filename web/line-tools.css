@@ -1,0 +1,30 @@
+/* 歌词工具复用本地主题色；笔记自占一行，不进入 ruby、逐字着色或点击跳转的范围。 */
+#lineMenu,#noteTip{position:fixed;inset:auto;margin:0;color:var(--ink);background:var(--panel);border:1px solid var(--strong-line);border-radius:10px;box-shadow:0 8px 24px #0003}
+#lineMenu{width:208px;padding:5px}
+#lineMenu .menu-caption{font-size:12px;color:var(--muted);margin:3px 7px 4px;padding:5px 0 8px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lineMenu button{width:100%;display:flex;align-items:center;gap:10px;text-align:left;padding:7px 10px;border-radius:5px;color:var(--ink);font-size:14px}
+#lineMenu button[hidden]{display:none}
+#lineMenu button:is(:hover,:focus-visible){background:var(--hover)}
+#lineMenu button:focus-visible{outline-offset:-2px}
+#lineMenu svg,.line-notes svg{width:17px;height:17px;flex:none;color:var(--green)}
+#noteTip{max-width:min(340px,92vw);max-height:45vh;overflow:auto;padding:10px}
+#noteTip:popover-open,#noteDraft,.line-notes{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.line-notes{width:fit-content;max-width:100%;margin:6px auto;padding:2px;border-radius:5px}
+body[data-align=left] .line-notes{margin-left:0}
+body[data-align=right] .line-notes{margin-right:0}
+.note-chip{display:inline-flex;align-items:center;max-width:100%;padding:2px 8px;border:1px solid var(--strong-line);border-radius:6px;background:var(--active);color:var(--green);font:500 13px/1.5 "Microsoft YaHei UI",sans-serif;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.compact-notes .line-notes{padding:5px;background:var(--active)}
+.compact-notes .line-notes .note-chip{display:none}
+.editor-switch{display:flex;gap:4px;margin:15px 0;padding:3px;background:var(--paper);border-radius:8px}
+.editor-switch button{flex:1;padding:7px 8px;border-radius:5px;color:var(--muted)}
+.editor-switch button[aria-pressed=true]{background:var(--control);color:var(--ink);font-weight:600}
+#segmentForm .note-entry{display:flex;align-items:center;gap:10px}
+#segmentForm .note-entry input{min-width:0;margin:6px 0}
+.note-entry button{flex:none}
+#noteDraft{padding-top:6px}
+#noteDraft .note-chip{gap:4px;padding-right:3px}
+#noteDraft button{flex:none;min-width:24px;height:24px;color:var(--ink);border-radius:4px}
+#noteDraft button:hover{background:var(--hover)}
+#segmentError:not(:empty){color:var(--ink)}
+#correctWholeLine,#resetSentence{margin-right:auto}
+#exportNotesChoice[hidden]{display:none}
