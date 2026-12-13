@@ -43,7 +43,8 @@ def lyric_cells(line, roman=False):
     cells, cursor = [], 0
     cuts = line.get("breaks", [])
     for token in tokens or [{"text": line.get("text", "")}]:
-        if roman and token.get("language") == "ja" and token.get("romaji"):
+        # 空字符串也可能是有效结果（单独成词的「っ」已并入后一音节）。
+        if roman and token.get("language") == "ja" and "romaji" in token:
             parts = [{"text": token["text"], "reading": token["romaji"]}]
         else:
             parts = token.get("rubyParts") or [token]

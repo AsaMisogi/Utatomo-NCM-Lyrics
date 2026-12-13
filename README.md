@@ -19,19 +19,19 @@ B站演示视频：
 
 https://www.bilibili.com/video/BV1ZfHf6pEik/
 
-[下载 Windows x64 便携版](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics/releases/latest) · [0.5.0–0.8.3 新功能](docs/release-0.4.0-to-0.8.3.md) · [B 站演示](https://www.bilibili.com/video/BV1ZfHf6pEik/)
+[下载 Windows x64 便携版](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics/releases/latest) · [0.12.0 新功能与下载线路](docs/release-0.12.0.md) · [B 站演示](https://www.bilibili.com/video/BV1ZfHf6pEik/)
 
 ![练唱谱：日语原文上方是假名，下方是中文译文，播放和循环控制在底栏](docs/images/score.png)
 
 ## 第一次使用
 
-1. 在 [GitHub Releases](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics/releases/latest) 下载 `Utatomo-0.11.0-windows-x64.zip`，完整解压到可写目录，例如 `D:\Utatomo`。双击 `Utatomo.exe`，保留同目录下的 `_internal`。便携版适用于 Windows 10 / 11 x64，已包含 Python、Qt 和离线注音词典。另有[百度网盘](https://pan.baidu.com/s/1ZKFEDhp-ZP8Tc7GGMzRvMg?pwd=kzx8)（提取码：`kzx8`）。
+1. 在 [GitHub Releases](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics/releases/latest) 下载 `Utatomo-0.12.0-windows-x64.zip`，完整解压到可写目录，例如 `D:\Utatomo`。双击 `Utatomo.exe`，保留同目录下的 `_internal`。便携版适用于 Windows 10 / 11 x64，已包含 Python、Qt 和离线注音词典。另有[百度网盘](https://pan.baidu.com/s/1ZKFEDhp-ZP8Tc7GGMzRvMg?pwd=kzx8)（提取码：`kzx8`）。
 2. **跟随网易云**：首次启动时确认包含 `cloudmusic.exe` 的目录，选左栏「网易云 → 连接客户端」。如果客户端已在播放，咏伴会先询问是否重启；保存路径后，也可以随时在「设置 → 连接与更新」更改。
 3. **先试唱或练本地歌曲**：点「体验示例」试用随包的原创提示音轨，或点「打开本地音频」。可以跳过网易云路径设置，不影响本地练唱。
 
 ![首次进入练唱谱时的连接客户端、打开本地音频和体验示例入口](docs/images/welcome.png)
 
-**从 0.10.0 升级**：在「设置 → 连接与更新」下载增量补丁并重启。也可以从发布页手动下载补丁。
+**从 0.11.0 升级**：在「设置 → 连接与更新」下载增量补丁并重启。也可以从[发布页](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics/releases/tag/v0.12.0)手动下载补丁。更早版本可用完整包迁移，不能把 0.11.0 的补丁直接打在 0.10.0 上。
 
 **从 0.8.3 分步升级**：从 [0.9.0 发布页](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics/releases/tag/v0.9.0)下载名为 `0.8.3-to-0.9.0-patch.zip` 结尾的小补丁，解压到**单独的空文件夹**。从托盘退出旧版，双击补丁顶层的 `Utatomo-Update.exe`，选中原来的 `Utatomo.exe`。更早版本请完整解压便携包到新目录，退出旧版后复制原 `data/`。
 
@@ -39,11 +39,15 @@ https://www.bilibili.com/video/BV1ZfHf6pEik/
 
 **听清读音。** 在「练唱谱」旁打开注音、译文、罗马音或粤拼。打开「查词与修正注音」后，点词看释义，也可以只改这首歌里这个位置的读音；按住 Shift 点歌词仍能跳转播放。字号在谱面顶部，连接状态和歌词来源在左栏「播放信息」。
 
-**修改这一句。** 右键要练的歌词，选「编辑本句」，或点行尾的「编辑」。原文可增字、删字，也可以清空文字，保留这句的时间位置。在原文、假名或罗马音里插入 `/` 标记分段。只改断点或笔记不改变逐字时间；改写文字后，这一句按行估算进度。点「恢复原句」再保存，源文件不变，笔记也会保留。
+**修改这一句。** 右键歌词选「编辑本句」、点行尾「编辑」，或查词后点「修正注音」，打开的都是同一个编辑器。默认「逐词编辑」只改选中的词。若想把 `ab｜cd` 改为 `abc｜d`，选中 `ab`，点「合并后词」，在「当前词」的 `c` 和 `d` 之间点一下，再点「拆词」。现在可以给 `abc` 单独注音。换气位置用「分段」，与分词互不影响。还可以加词、删词、直接修改文字。详见[分词编辑](docs/分词编辑.md)。
+
+![逐词编辑：选中一个词，调整读音或拆分、合并](docs/images/line-words.png)
+
+**想一次改完整行？** 切到「整句编辑」，在原文、假名或罗马音里插入 `/` 标记分段。只改读音、词界、断点或笔记会保留逐字时间；增删文字后，这一句按行估算进度。清空文字也会保留时间位置。点「恢复原句」再保存可撤回这句练唱稿，笔记保留。所有修改都不写回原歌词文件。
 
 **给难点贴笔记。** 右键歌词 →「添加笔记标签」，输入「主歌换气」，按 Enter，再输入「尾音轻收」，点「保存本句」。点已显示的标签可再次编辑，点 × 移除。在「设置 → 阅读与播放」可将标签移到歌词上方，或勾选「笔记只显示图标」；悬停或用 Tab 聚焦图标即可查看。笔记随本地备份保存，不进入桌面浮窗；导出时默认不分享，勾选「附上笔记」才会写入文件。
 
-**从查词进入。** 在「查词与修正注音」模式点一个词，再点「修正注音」（或「修正粤拼」）：可只改这个词，也可点「编辑整句与笔记…」，直接编辑这个词所在的行。右键还可以复制本句；时间轴可跳转时，也可从本句播放或循环，不必先把它变成当前句。
+**右键菜单**还能复制本句；时间轴可跳转时，也可从本句播放或循环，不必先把它变成当前句。点空白处或按 Esc 收起。
 
 ![歌词右键菜单与本句笔记](docs/images/line-menu.png)
 
@@ -54,6 +58,16 @@ https://www.bilibili.com/video/BV1ZfHf6pEik/
 **翻看下一段。** 滚轮或拖动滚动条可以暂时离开当前句，点「回到当前歌词」恢复跟随。在「设置 → 阅读与播放」打开四秒自动返回后，按住滑块不动也能停在目标句，松手才开始计时。谱面右上的对齐按钮在居中、居左、居右之间切换，与纵向滚动无关。
 
 ![手动浏览歌词后的返回按钮](docs/images/browse.png)
+
+## 查日语汉字和多音词
+
+点谱面顶部的 **日语字典**，没放歌也能用。搜「生」对照训读、音读和人名读法，搜「明日」查看「あす」「あした」「みょうにち」。也可以用假名或罗马音（如 `asu`）反查。单独查阅时点读音会复制平假名。
+
+**校对时不用来回复制。** 逐词编辑里选中「明日」→「日语字典」→ 点歌曲实际唱出的读音。读音会填回当前词，点「保存本句」才生效。
+
+![离线字典中「生」的多种读法](docs/images/kanji.png)
+
+离线字典收录 13,108 个汉字和 34,787 个常用或多读词条，附英文简义。数据摘编自 [KANJIDIC2 与 JMdict](https://www.edrdg.org/edrdg/licence.html)（© James William Breen 与 EDRDG），摘编数据以 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 分发。详见[日语字典](docs/日语字典.md)。
 
 ## 导出自己改好的歌词
 
@@ -86,6 +100,8 @@ https://www.bilibili.com/video/BV1ZfHf6pEik/
 ![咏伴托盘菜单](docs/images/tray.png)
 
 ## 自定义主题
+
+侧栏里的 Asako 会循环唱歌。可在「设置 → 主题配色 → 侧栏的 Asako」切换循环、静态或隐藏。开启系统的减少动态效果时，循环模式也只显示静态图。
 
 「设置 → 主题配色」提供紫灰、海雾、琥珀三套预设，各有亮、暗两种外观。可以分别调整背景、文字和已唱色，切换时保留播放位置。Windows 11 标题栏随主题变色，桌面歌词保留自己的配色。
 
@@ -200,7 +216,7 @@ https://www.bilibili.com/video/BV1ZfHf6pEik/
 
 在「练唱谱」旁开启「粤拼」，中文原文上方会显示带声调数字的粤拼，如 `ngo5`、`coeng3`；数字 1–6 表示声调。使用随包的 ToJyutping 离线词库，支持简体、繁体和词组上下文，不发送歌词到在线注音服务。
 
-日语沿用假名 / 罗马音，英语沿用 IPA；中文译文不生成粤拼。中文关闭粤拼时不显示日语猜读。日语歌词通过假名上下文识别，混合语言或纯汉字短句仍可能有歧义；特殊唱法和多音字可在词典模式点击汉字，选择候选或「修正这个字的粤拼」。输入带声调的粤拼，留空恢复自动读音，修正只作用于当前歌曲、当前句的这个位置，并与旧假名修正分开保存。
+日语沿用假名 / 罗马音，英语沿用 IPA；中文译文不生成粤拼。中文关闭粤拼时不显示日语猜读。混合语言或纯汉字短句仍可能有歧义；可在逐词编辑里为纯汉字句选择日语或粤语。点「修正粤拼」选择候选或输入带声调的粤拼，留空恢复自动读音。修正只作用于当前歌曲、当前句的这个位置。
 
 开关自动记忆，旧设置缺少该字段时仍保持关闭；「注音」总开关控制假名、罗马音、IPA 和粤拼。切换显示及保存注音不重载音频，保留播放、循环和浏览位置。
 
@@ -208,9 +224,9 @@ https://www.bilibili.com/video/BV1ZfHf6pEik/
 
 「练唱谱」旁的「罗马音」默认关闭。开启后日语注音改用罗马音，纯平假名、片假名词也会标注；英语音标保持原样。关闭后恢复原有假名注音，开关自动保存，重启后沿用；旧设置缺少该选项时仍默认关闭。「注音」总开关也控制罗马音显隐。
 
-罗马音使用离线 Hepburn 转写，依据最终采用的歌曲读音或用户修正生成，按整词显示，避免促音、拗音被分段拆开。助词「は / へ / を」采用词典在当前上下文中判定的发音（wa / e / o），长音保留元音拼写，例如 `gakkou`、`koohii`。切换不会重新载入歌曲，也不改变播放位置、逐字时间、循环和手动浏览状态。词典面板同步显示罗马音，修正读音仍填写假名，以保留原始注音依据。
+罗马音使用离线 Hepburn 转写，依据歌曲读音或用户修正生成。小「っ」不单独唱成 `tsu`：「知っ｜て」显示 `shi｜tte`，连起来是 `shitte`。普通「つ」仍读 `tsu`。助词「は / へ / を」采用词典在当前上下文中判定的发音（wa / e / o），长音保留元音拼写，例如 `gakkou`、`koohii`。切换不会重新载入歌曲，也不改变播放位置、逐字时间、循环和手动浏览状态。修正时可以填假名让程序自动转写，也可单独指定罗马音。
 
-日语优先使用用户修正、歌曲读音勘误、原文注音和可对齐的歌曲罗马音，缺少资料时使用本地词典。来源存在分歧时会标记，特殊唱法可能与自动读音不同；在词典模式中点击词汇，可选择「修正这个词的注音」。英语使用 CMU 发音词库，未收录的词不生成音标。
+日语优先使用用户修正、歌曲读音勘误、原文注音和可对齐的歌曲罗马音，缺少资料时使用本地词典。来源存在分歧时会标记，特殊唱法可能与自动读音不同；在词典模式中点击词汇，可选择「修正注音」。英语使用 CMU 发音词库，未收录的词不生成音标。
 
 优先选用完整且有真实逐字时间的歌词；逐字版明显残缺时使用逐行版，也可手动切换。普通 LRC 的行内高亮是估算，YRC / 增强 LRC 使用已有逐字时间。歌词时间异常时会核对相同版本的候选，原时间轴仍保留。
 
@@ -229,16 +245,16 @@ https://www.bilibili.com/video/BV1ZfHf6pEik/
 | 位置 | 内容 |
 | --- | --- |
 | `data/cache/` | 歌词、封面、词义、机译和练唱音频缓存 |
-| `data/song-overrides.json` | 按歌曲与位置保存的注音修正 |
+| `data/song-overrides.json` | 兼容读取旧版按歌曲与位置保存的注音修正 |
 | `data/library.sqlite3` | 最近播放、曲库收藏及本地歌单（仅引用，不含音乐文件） |
 | `data/overrides.json` | 兼容旧版的全局注音修正 |
-| `data/practice.json` | 导入的歌词和逐句练唱稿 |
+| `data/practice.json` | 导入歌词、逐句练唱稿、分词、读音修正与笔记 |
 | `data/desktop.json` | 桌面歌词的样式与窗口设置 |
 | `data/webview/` | 字号、显示开关等偏好 |
 | `data/settings.json` | 已确认的网易云安装目录 |
 | `data/logs/utatomo.log` | 运行与错误日志 |
 
-启动和手动更新检查访问所选下载源；歌曲搜索、收藏元数据、歌词与封面从网易云获取；日英词典查询使用有道，补充机译使用 Google / MyMemory。粤拼和曲库搜索不联网。首次在线请求需要联网，已缓存的部分内容可离线使用，工具不上传音频文件。退出程序后删除 `data/cache/` 可清理内容缓存；更新或备份前退出程序，完整保留 `data/` 可保留个人数据。曲库无法打开时显示原因，不会用空库覆盖原数据，本地练唱及同步仍可使用。
+启动和手动更新检查访问所选下载源；歌曲搜索、收藏元数据、歌词与封面从网易云获取。「查词与修正注音」点词查看中文释义使用有道，补充机译使用 Google / MyMemory。**日语字典**、粤拼和曲库搜索不联网。已缓存的部分内容可离线使用，工具不上传音频文件。退出程序后删除 `data/cache/` 可清理内容缓存；更新或备份前退出程序，完整保留 `data/` 可保留个人数据。曲库无法打开时显示原因，不会用空库覆盖原数据，本地练唱及同步仍可使用。
 
 ## 检查更新
 
@@ -263,6 +279,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bootstrap.ps1
 .venv/Scripts/python.exe -m unittest discover -s tests -v
 .venv/Scripts/python.exe main.py --smoke-test
 .venv/Scripts/python.exe scripts/verify_ui.py --headless
+.venv/Scripts/python.exe scripts/verify_studio.py
+.venv/Scripts/python.exe scripts/verify_kanji.py
 .venv/Scripts/python.exe scripts/verify_shortcuts.py
 .venv/Scripts/python.exe scripts/verify_updates.py
 .venv/Scripts/python.exe scripts/verify_features.py --headless

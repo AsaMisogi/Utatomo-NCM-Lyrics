@@ -9,6 +9,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from utatomo import app as runtime
+from utatomo.ruby_ink import lyric_cells
 from PySide6.QtCore import Qt, QUrl, QPoint
 from PySide6.QtTest import QTest
 from PySide6.QtWebChannel import QWebChannel
@@ -71,12 +72,16 @@ def main():
             wait(lambda: js("state.lines.length === 8"))
             js("lyricRows[2].querySelector('.edit-line').click()")
             wait(lambda: js("$('segmentDialog').open"))
-            js("""$('segmentOriginal').value='君と/歌おう'; $('segmentKana').value='きみと/うたおう';
+            js("""$('lineTextTab').click();$('segmentOriginal').value='君と/歌おう'; $('segmentKana').value='きみと/うたおう';
                   $('segmentRoman').value='kimi to/utaou'; $('segmentForm').requestSubmit()""")
             wait(lambda: js("!$('segmentDialog').open && state.lines[2].text==='君と歌おう'"))
             # 实际通过校正接口保存一个词，确认导出的不是另一次词典推测。
             js("""action('correct',{...state.lines[1].tokens[0],reading:'あらた'})""")
             wait(lambda: js("state.lines[1].tokens[0].reading==='あらた'"))
+            right_click('.lyric-line[data-index="1"] .lyric-original')
+            wait(lambda: js("$('lineMenu').matches(':popover-open')"))
+            QTest.mouseClick(view.focusProxy(), Qt.MouseButton.LeftButton, pos=QPoint(7, 9))
+            wait(lambda: js("!$('lineMenu').matches(':popover-open')"))
             right_click('.lyric-line[data-index="1"] .lyric-original')
             wait(lambda: js("$('lineMenu').matches(':popover-open')"))
             js("""document.querySelector('[data-line-action="notes"]').click()""")
@@ -105,13 +110,14 @@ def main():
                   lyricRows[1].querySelector('.line-notes').focus()""")
             assert js("""$('noteTip').matches(':popover-open') && $('noteTip').textContent.includes('尾音轻收') &&
                       lyricRows[1].firstElementChild.matches('.line-notes') && !lyricRows[1].querySelector('.note-chip').offsetWidth""")
-            js("""setDictionary(true);lyricRows[1].querySelector('.token').click();$('correctButton').click();$('correctWholeLine').click()""")
+            js("""setDictionary(true);lyricRows[1].querySelector('.token').click();$('correctButton').click()""")
             wait(lambda: js("$('segmentDialog').open && $('segmentLine').value==='1'"))
+            assert js("!$('lineWordFields').hidden && $('correctReading').value==='あらた'")
             js("""$('lineNotesTab').click();document.querySelector('#noteDraft button').click();$('noteInput').value='轻唱';$('segmentForm').requestSubmit()""")
             wait(lambda: js("!$('segmentDialog').open && state.lines[1].segments.notes.join(',')==='尾音轻收,轻唱'"))
             js("openLineEditor(5)")
             wait(lambda: js("$('segmentDialog').open"))
-            js("$('segmentOriginal').value='';$('segmentForm').requestSubmit()")
+            js("$('lineTextTab').click();$('segmentOriginal').value='';$('segmentForm').requestSubmit()")
             wait(lambda: js("!$('segmentDialog').open && state.lines[5].text===''"))
             assert js("state.lines[5].start===25000 && lyricRows[5].querySelector('.lyric-original').textContent==='· · ·'")
             # 重开同一音轨验证按歌曲、源行加载；恢复显示偏好另外用真实页面重载检查。
@@ -157,7 +163,48 @@ def main():
             assert b["readings"] == {"kana":"きみと/うたおう","roman":"kimi to/utaou"}
             assert b["translation"] and js("!window.__errors.length")
             assert a["notes"] == ["尾音轻收","轻唱"] and "notes" not in b
-            print("实际窗口通过：中文右键、整句修正、笔记与偏好重载、清空与恢复、选段导出。")
+            # 在真实编辑器中从本地字典回填另一种「明日」的读法。先验证只是草稿，
+            # 再重读磁盘和原始歌词；不能靠残留的前端对象假装持久化成功。
+            sample = ROOT / "samples/practice.wav"
+            bridge._open_audio(sample)
+            wait(lambda: js("state.lines[3]?.tokens?.[0]?.text==='明日'"))
+            before = bridge.lines[3]["tokens"][0]["reading"]
+            expected = "あした" if before != "あした" else "あす"
+            js("lyricRows[3].querySelector('.edit-line').click()")
+            wait(lambda: js("$('segmentDialog').open && !$('lineWordFields').hidden"))
+            js("$('lookupWord').click()")
+            wait(lambda: js("$('kanjiDialog').open && document.querySelector('.kanji-term')?.textContent==='明日'"))
+            js(f"""[...document.querySelectorAll('.kanji-meaning button')]
+                    .find(b=>b.textContent==='{expected}').click()""")
+            assert js(f"""!$('kanjiDialog').open && $('segmentDialog').open &&
+                        $('correctReading').value==='{expected}'""")
+            assert bridge.lines[3]["tokens"][0]["reading"] == before
+            QTest.qWait(240)
+            view.grab().save(str(output / "line-words.png"))
+            js("$('saveReading').click()")
+            wait(lambda: js("!$('segmentDialog').open"))
+            bridge.practice = json.loads((Path(directory) / "practice.json").read_text(encoding="utf8"))
+            generation = bridge.score_generation
+            bridge._open_audio(sample)
+            wait(lambda: bridge.score_generation > generation and len(bridge.lines) == 8 and
+                 js(f"state.scoreGeneration==={bridge.score_generation} && lyricRows[3]?.querySelector('rt')?.textContent==='{expected}'"))
+            line = bridge.lines[3]
+            assert lyric_cells(line)[0][0] == ("明日", expected)
+            roman = "ashita" if expected == "あした" else "asu"
+            assert lyric_cells(line, roman=True)[0][0] == ("明日", roman)
+            js("$('exportOpen').click()")
+            wait(lambda: js("$('exportDialog').open"))
+            target = Path(directory) / "字典回填.json"
+            picker.return_value = (str(target), "")
+            js("""$('exportFormat').value='json';$('exportReading').value='both';
+                  $('exportExcerpt').click();$('exportFirst').value='4';$('exportLast').value='4';
+                  $('exportSave').click()""")
+            wait(lambda: target.is_file())
+            exported = json.loads(target.read_text(encoding="utf8"))["lines"][0]
+            assert exported["tokens"][0] == dict(text="明日", reading=expected, roman=roman)
+            assert [t["text"] for t in exported["tokens"]] == [t["text"] for t in line["tokens"]]
+            assert js("!window.__errors.length")
+            print("实际窗口通过：右键、整句修正、笔记、清空与恢复、字典回填、重开歌曲、浮窗读音与导出。")
         finally:
             bridge.close()
             win.close()

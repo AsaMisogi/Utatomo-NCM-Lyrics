@@ -50,6 +50,7 @@ def main():
         bridge.client_settings.confirmed = True
         first_track, second_track = local_track(first), local_track(second)
         bridge.library.add([first_track, second_track, cloud_track({"songId": "123", "title": "云端示例", "artist": "测试"})])
+        bridge.services.dictionary = lambda *args: {"definitions": ["离线测试"], "source": "测试词典"}
         bridge.services.song_detail = lambda song_id: {"songId": song_id, "title": "新增网易云曲目", "artist": "离线测试", "duration": 40000}
         channel = QWebChannel(page)
         channel.registerObject("backend", bridge)

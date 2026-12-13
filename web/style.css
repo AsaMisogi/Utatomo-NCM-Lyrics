@@ -744,9 +744,6 @@ input[type="range"]::-webkit-slider-thumb {
 .play-button:hover {
   background: #3b7457;
 }
-.play-button span {
-  margin-left: 2px;
-}
 .control-divider {
   width: 1px;
   height: 27px;
@@ -995,11 +992,13 @@ input[type="number"] {
 .token.reading-conflict { text-decoration: underline dotted #9c651e; text-underline-offset: 6px; }
 #toast {
   position: fixed;
+  /* 短提示没有可操作元素；显示期间仍应能点到后方的歌词和行菜单入口。 */
+  pointer-events: none;
   bottom: 174px;
   left: calc(50% + 90px);
   transform: translateX(-50%);
-  background: #294637f2;
-  color: #f0f4e9;
+  background: var(--ink);
+  color: var(--paper);
   border-radius: 8px;
   padding: 12px 19px;
   font-size: 12px;
@@ -1009,7 +1008,7 @@ input[type="number"] {
   line-height: 1.7;
 }
 #toast.error {
-  background: #79523a;
+  background: var(--danger);
 }
 .machine-label {
   font-size: 8px;

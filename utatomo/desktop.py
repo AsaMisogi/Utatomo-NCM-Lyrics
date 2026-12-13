@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QFont, QPainter, QColor, QCursor, QPen, QPixmap
 from .karaoke import DesktopClock, LyricInk, sung_ranges
+from .readings import token_note
 from .ruby_ink import RubyInk, lyric_cells
 from .profile import read_map, write_map
 
@@ -449,13 +450,7 @@ def selected_content(line, o):
             manual = line.get("segments", {}).get("roman" if o["roman"] else "kana")
             tokens = line.get("cantoneseTokens", line.get("tokens", []))
             readings = [
-                (
-                    t.get("romaji")
-                    if o["roman"] and t.get("language") == "ja"
-                    else None
-                )
-                or t.get("reading")
-                or (t["text"] if t.get("language") == "ja" else "")
+                token_note(t, o["roman"], t["text"] if t.get("language") == "ja" else "")
                 for t in tokens
             ]
             notes_only = manual or " ".join(filter(None, readings))

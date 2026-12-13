@@ -26,5 +26,41 @@ body[data-align=right] .line-notes{margin-right:0}
 #noteDraft button{flex:none;min-width:24px;height:24px;color:var(--ink);border-radius:4px}
 #noteDraft button:hover{background:var(--hover)}
 #segmentError:not(:empty){color:var(--ink)}
-#correctWholeLine,#resetSentence{margin-right:auto}
+#resetSentence{margin-right:auto}
 #exportNotesChoice[hidden]{display:none}
+/* 选词区可独立滚动；紧凑窗口也能看到所选词、字典入口与保存按钮。 */
+#segmentDialog{width:min(700px,94vw);max-height:94vh;padding:20px 24px}
+#segmentForm .modal-title{margin:0 0 10px;padding-bottom:8px}
+#segmentForm h2{margin:2px 0}
+#segmentForm #segmentLine{margin:0;font-size:15px}
+#segmentForm [hidden]{display:none}
+#segmentForm .editor-switch{margin:12px 0}
+#segmentForm .editor-switch button[aria-pressed=true]{color:var(--green)}
+#segmentForm .word-heading{display:flex;align-items:center;gap:8px;justify-content:space-between;color:var(--muted);font-size:13px}
+#segmentForm #wordSystem{padding:4px 8px;font-size:13px;border:1px solid var(--strong-line);border-radius:6px}
+#wordList{display:flex;gap:6px;flex-wrap:wrap;padding:5px 4px;margin:4px -4px 10px;max-height:clamp(72px,19vh,172px);overflow:auto;overscroll-behavior:contain}
+#wordList button{display:grid;align-content:center;padding:5px 11px;min-width:46px;max-width:100%;border:1px solid var(--strong-line);border-radius:8px;font-size:20px;line-height:1.45;overflow-wrap:anywhere;text-align:center}
+#wordList button[aria-pressed=true]{background:var(--active);border-color:var(--green);color:var(--green)}
+#wordList small{color:var(--muted);font-size:13px;min-height:1.45em}
+#wordList [aria-pressed=true] small{color:inherit}
+#wordList span{white-space:pre-wrap}
+.word-fields{display:flex;gap:12px}
+.word-fields label{flex:1;min-width:0;font-size:13px}
+#segmentForm .word-fields input{padding:9px;margin:6px 0 10px;font-size:16px;font-weight:400}
+#segmentForm .word-fields input::placeholder{color:var(--muted);font-size:13px}
+.word-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.word-actions button,#segmentForm .reading-candidates button{padding:6px 10px;color:var(--ink);border-radius:6px;border:1px solid var(--strong-line);font-size:13px}
+#lookupWord{display:flex;gap:6px;align-items:center;margin-left:auto}
+#lookupWord svg{height:16px;width:16px}
+#segmentForm #lookupWord,#segmentForm .reading-candidates button{color:var(--green)}
+#segmentForm #removeWord:hover{color:var(--danger)}
+#segmentForm .reading-candidates{margin:12px 0 0}
+#segmentForm .reading-candidates:empty,#segmentForm #segmentError:empty{display:none}
+#segmentForm #wordHint,#segmentForm #segmentError{font-size:13px;line-height:1.6;margin:10px 0 0}
+#segmentForm .dialog-actions{position:sticky;bottom:-20px;background:var(--panel);border-top:1px solid var(--line);margin-top:14px;padding:12px 0 8px;align-items:center}
+#segmentForm .dialog-actions button{padding:9px 17px;border-radius:8px}
+@media (prefers-reduced-motion:no-preference){
+  #wordList button,.word-actions button,.editor-switch button{transition:color 120ms,background-color 120ms,border-color 120ms}
+  #lineWordFields:not([hidden]),#lineTextFields:not([hidden]),#lineNoteFields:not([hidden]){animation:editor-in 140ms ease-out}
+  @keyframes editor-in{from{opacity:.45;transform:translateY(3px)}}
+}

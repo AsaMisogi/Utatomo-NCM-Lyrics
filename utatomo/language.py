@@ -15,9 +15,10 @@ import cmudict
 import fugashi
 import pykakasi
 
-from .readings import align_reading, phonetic
+from .readings import SOKUON, align_reading, phonetic
 
 HAN = re.compile(r"[\u3400-\u9fff々]")
+KANA = re.compile(r"[ぁ-ゖァ-ヶｦ-ﾝ]")
 ENGLISH = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)*|[^A-Za-z]+")
 PHONES = dict(
     zip(
@@ -272,7 +273,7 @@ class Annotator:
                 }
             )
         # 英文整行直接分词，防止日语分析器将英文缩写或所有格拆碎。
-        if not re.search(r"[\u3040-\u30ff\u3400-\u9fff]", text):
+        if not re.search(r"[\u3040-\u30ff\u3400-\u9fffｦ-ﾝ]", text):
             tokens = [
                 self.english_token(m[0])
                 if m[0][0].isascii() and m[0][0].isalpha()
@@ -295,13 +296,51 @@ class Annotator:
         先应用歌曲注音与用户修正再转写，避免把特殊唱法重新按汉字猜读。
         长音保留库输出的元音拼写（如 gakkou / koohii），不额外猜测唱法。
         """
-        return "".join(item["hepburn"] for item in self.kakasi.convert(reading))
+        # 单独交给词典的「っ」会被当成大「つ」读作 tsu。先按小促音切开，
+        # 各段仍整段转写，因而保留拗音、长音；只在紧随的假名有可促化的
+        # 起始辅音时添一拍。句尾、标点前或感叹式连续「っっ」不凭空添音。
+        result = []
+        for index, part in enumerate(SOKUON.split(reading)):
+            if not part:
+                continue
+            sound = "".join(item["hepburn"] for item in self.kakasi.convert(part))
+            if index and KANA.match(part) and sound:
+                if sound.startswith("ch"):
+                    result.append("t")  # まっちゃ → matcha，不是 maccha
+                elif sound[0] in "bdfghjkprstvz":
+                    result.append(sound[0])  # っし → sshi，って → tte
+            result.append(sound)
+        return "".join(result)
+
+    def apply_romaji(self, tokens: list[dict]) -> None:
+        """在修正、分词全部确定后统一处理日语罗马音，不改变原词和时间边界。
+
+        「知っ｜て」的读音是「しっ｜て」：词尾的促音随紧邻的下一音节
+        显示为 shi｜tte。空格、标点、其他语言和手写罗马音都不跨越。
+        """
+        pending = ""
+        for token in tokens:
+            if token["language"] != "ja":
+                token["romaji"] = ""
+                pending = ""
+                continue
+            if manual := token.get("manualRomaji"):
+                token["romaji"] = manual
+                pending = ""
+                continue
+            text = token["text"]
+            reading = token.get("reading")
+            # 纯假名本来没有汉字 ruby，仍需转写；助词沿用词典判定的实际发音。
+            if not reading and not HAN.search(text) and KANA.search(text):
+                reading = token.get("kanaPronunciation") or text
+            token["romaji"] = self.romanize(pending + reading) if reading else ""
+            pending = "っ" if reading and SOKUON.fullmatch(reading[-1]) else ""
 
     def enrich(self, lines: list[dict], scope="") -> list[dict]:
         # 同一份日语歌词里的纯汉字短句仍按日语处理；中文歌词不再显示日语猜读。
         # 显式 language=zh 可覆盖此文档级线索；译文不是原文，不参与判定或粤拼转换。
-        japanese_lines = sum(bool(re.search(r"[ぁ-ゖァ-ヶ]", line["text"])) for line in lines)
-        chinese_lines = sum(bool(HAN.search(line["text"])) and not re.search(r"[ぁ-ゖァ-ヶ]", line["text"]) for line in lines)
+        japanese_lines = sum(bool(KANA.search(line["text"])) for line in lines)
+        chinese_lines = sum(bool(HAN.search(line["text"])) and not KANA.search(line["text"]) for line in lines)
         japanese_document = japanese_lines > 0 and japanese_lines >= chinese_lines
         for line in lines:
             line.pop("cantoneseTokens", None)
@@ -356,27 +395,20 @@ class Annotator:
                     token["reading"], token["source"] = self.overrides[token["text"]], "用户校正"
                 key = json.dumps([scope, line_key, cursor, token["text"]], ensure_ascii=False)
                 if scope and key in self.scoped:
+                    # 新版逐词稿可以单独撤销旧版的位置修正，不删除用户存档。
+                    token["beforeCorrection"] = dict(reading=token["reading"], source=token["source"])
                     token["reading"] = self.scoped[key]
                     token["source"] = "本句用户校正"
                 token["readingCandidates"] = candidates
                 token["readingConflict"] = (len({phonetic(c["reading"]) for c in candidates}) > 1
                                               and token["source"] == "歌曲罗马音 / 假名参考")
-                # 罗马音是额外的显示字段，原始假名及修正依据保持完整。
-                # 纯假名词原本无需 ruby；罗马音模式为这类词也提供拉丁字母注音。
-                kana_text = ""
-                if not HAN.search(token["text"]) and re.search(r"[ぁ-ゖァ-ヶ]", token["text"]):
-                    kana_text = token.get("kanaPronunciation") or token["text"]
-                roman_reading = token["reading"] or kana_text
-                token["romaji"] = (
-                    self.romanize(roman_reading)
-                    if token["language"] == "ja" and roman_reading else ""
-                )
                 if token["language"] == "ja" and token["reading"]:
                     token["rubyParts"] = ruby_parts(token["text"], token["reading"])
                 cursor += len(token["text"])
+            self.apply_romaji(tokens)
             line["tokens"] = tokens
             line["readingSource"] = "song" if readings else "dictionary"
-            chinese = (HAN.search(line["text"]) and not re.search(r"[ぁ-ゖァ-ヶ]", line["text"])
+            chinese = (HAN.search(line["text"]) and not KANA.search(line["text"])
                        and (not japanese_document or line.get("language") == "zh"))
             if chinese and not line.get("inlineReadings"):
                 line["cantoneseTokens"] = self._cantonese_tokens(line, scope, line_key)
@@ -418,8 +450,12 @@ class Annotator:
             token.update(scope=scope, lineKey=line_key, tokenStart=cursor,
                          readingSystem="jyutping" if token["language"] == "zh" else "default",
                          readingCandidates=[{"reading": reading, "source": "粤拼候选"} for reading in readings])
-            key = json.dumps([scope, line_key, cursor, text, "jyutping"], ensure_ascii=False)
+            parts = [scope, line_key, cursor, text]
+            if token["readingSystem"] == "jyutping":
+                parts.append("jyutping")
+            key = json.dumps(parts, ensure_ascii=False)
             if scope and key in self.scoped:
+                token["beforeCorrection"] = dict(reading=token["reading"], source=token["source"])
                 token["reading"], token["source"] = self.scoped[key], "本句用户校正"
             tokens.append(token)
             cursor += len(text)

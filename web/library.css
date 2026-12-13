@@ -66,8 +66,6 @@ dialog label { font-size: 13px; }
 .search-result { border-radius: 5px; }
 .search-result strong { font-size: 14px; }
 .search-result span { color: var(--muted); font-size: 12px; }
-#correctDialog { width: min(500px, 88vw); }
-#correctDialog .primary-button { margin-top: 8px; }
 #playlistNameInput { display: block; width: 100%; margin-top: 10px; font-size: 14px; }
 #playlistNameDialog, #libraryConfirmDialog { width: min(460px, 88vw); }
 #playlistPickerDialog { width: min(420px, 88vw); }

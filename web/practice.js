@@ -43,9 +43,13 @@ function practiceEvent(kind,data){
   }else if(kind==='segmentEditor'){
     segmentGeneration=data.generation;
     $('segmentLine').replaceChildren(...state.lines.map((l,i)=>new Option(`${i+1}. ${l.text}`,i)));
-    $('segmentLine').value=data.index??Math.max(0,state.active);fillSegment();
-    setEditorTab(data.tab==='notes');$('segmentDialog').showModal();
-    $(data.tab==='notes'?'noteInput':'segmentOriginal').focus();
+    $('segmentLine').value=data.index??Math.max(0,state.active);
+    editMode='words';
+    fillSegment(data.picked);
+    setEditorTab(data.tab==='notes'?'notes':'words');
+    $('segmentDialog').showModal();
+    if(data.tab==='notes') $('noteInput').focus();
+    else {wordEditor.reveal(); $('correctReading').focus(); $('correctReading').select();}
   }else if(kind==='segmentsSaved'){
     if(state.lines[data.index]){
       const row=lyricRows[data.index],line=data.line;
@@ -54,35 +58,80 @@ function practiceEvent(kind,data){
       original.replaceChildren();appendLineTokens(original,line);
       if(!line.text) original.textContent='· · ·';
       drawSegments(row,line);drawLineNotes(row,line);
-      row.setAttribute('aria-label',line.text || '间奏');
+      row.setAttribute('aria-label',(line.start===null?'':time(line.start)+' ')+(line.text || '间奏'));
       if(state.tokenLine===data.index){
-        state.token=null;state.tokenLine=-1;$('dictEmpty').hidden=false;$('dictContent').hidden=true;
+        // 只在原本从查词进入时重选编辑后的词，不向在线词典额外发送用户修改的歌词。
+        const span=original.querySelectorAll('.token')[data.picked];
+        if(span?.lyricToken.language && state.dict && state.token?.text===span.lyricToken.text){
+          span.classList.add('looked-up');
+          state.token=span.lyricToken;
+          $('dictReading').textContent=(state.romaji && state.token.romaji) || state.token.reading ||
+            (state.token.language==='ja'?state.token.text:'暂无词典音标');
+          $('dictSource').textContent=state.token.source;
+        }else{
+          state.token=null;state.tokenLine=-1;$('dictEmpty').hidden=false;$('dictContent').hidden=true;
+        }
       }
       activeTokens=Array.from(lyricRows[state.active]?.querySelectorAll('.token-base')||[]);
       updateHighlight(estimatedPosition());
     }
-    $('segmentForm').querySelector('.primary-button').disabled=false;
+    setSaving(false);
     $('segmentDialog').close();toast('本句已保存');
   }else if(kind==='error' && ['pasteLyrics','saveSegments'].includes(data.operation)){
     if(Number.isInteger(data.retryGeneration))segmentGeneration=data.retryGeneration;
-    $('segmentForm').querySelector('.primary-button').disabled=false;
+    setSaving(false);
     $(data.operation==='pasteLyrics'?'pasteError':'segmentError').textContent=data.message;
   }else return false;
   return true;
 }
-let cutField=$('segmentOriginal'),autoReadings={},resetReadings=false;
-function fillSegment(){
-  const line=state.lines[Number($('segmentLine').value)];if(!line)return;
-  cutField=$('segmentOriginal');resetReadings=false;
+// 笔记与两种编辑模式共用。切到笔记不会改变上一个编辑模式，也不会把整句读音
+// 自动填入逐词稿；切换两种模式可以对照，若两边都改过则保存前明确询问。
+let cutField=$('segmentOriginal'), autoReadings={}, restored=false, editMode='words';
+let originalDraft, editingIndex;
+const sentenceInputs=[['segmentKana','kana'],['segmentRoman','roman']];
+const wholeDraft=()=>JSON.stringify(Array.from(document.querySelectorAll('#lineTextFields input'),el=>el.value));
+function setSaving(busy){
+  $('saveReading').disabled=busy;
+  $('saveReading').textContent=busy?'正在保存…':'保存本句';
+  $('segmentForm').inert=busy;
+}
+function setEditorTab(mode){
+  if(mode!=='notes')editMode=mode;
+  for(const [key,name] of [['words','Word'],['text','Text'],['notes','Notes']]){
+    $('line'+name+'Tab').setAttribute('aria-pressed',String(mode===key));
+    $('line'+(name==='Notes'?'Note':name)+'Fields').hidden=mode!==key;
+  }
+  $('resetSentence').hidden=mode==='notes';
+  if(mode==='words')wordEditor.reveal();
+}
+$('lineWordTab').onclick=()=>setEditorTab('words');
+$('lineTextTab').onclick=()=>setEditorTab('text');
+$('lineNotesTab').onclick=()=>{setEditorTab('notes');$('noteInput').focus();};
+function fillSegment(picked){
+  editingIndex=Number($('segmentLine').value);
+  const line=state.lines[editingIndex];if(!line)return;
+  restored=false;
+  loadEditors(line,picked);
+  loadNoteDraft(line.segments?.notes || []);
+  setSaving(false);
+}
+function loadEditors(line,picked){
+  wordEditor.load(line,picked);
+  cutField=$('segmentOriginal');
   cutField.value=line.segments?.original||line.text;
-  for(const [id,key] of [['segmentKana','kana'],['segmentRoman','roman']]){
+  for(const [id,key] of sentenceInputs){
     const el=$(id);
-    autoReadings[key]=displayTokens(line).map(t=>(key==='roman' && t.romaji)||t.reading||t.text).join('');
+    autoReadings[key]=displayTokens(line).map(t=>{
+      if(key==='roman' && t.language==='ja'){
+        if(t.romaji)return t.romaji;
+        if(/^[っッｯ]+$/u.test(t.reading||t.text))return '';
+      }
+      return t.reading || t.text;
+    }).join('');
     el.value=line.segments?.[key]||autoReadings[key];
   }
+  originalDraft=wholeDraft();
   $('segmentError').textContent='';
-  loadNoteDraft(line.segments?.notes || []);
-  $('segmentForm').querySelector('.primary-button').disabled=false;
 }
 for(const el of document.querySelectorAll('#lineTextFields input'))el.onfocus=()=>cutField=el;
 $('insertCut').onclick=()=>{
@@ -93,9 +142,9 @@ $('insertCut').onclick=()=>{
   cutField.setRangeText('/',pos,pos,'end');cutField.focus();$('segmentError').textContent='';
 };
 $('resetSentence').onclick=()=>{
-  const line=state.lines[Number($('segmentLine').value)];
-  $('segmentOriginal').value=line.editSource?.text??line.text;
-  $('segmentKana').value=$('segmentRoman').value='';resetReadings=true;
+  const line=state.lines[editingIndex];
+  loadEditors({...(line.editSource||line), segments:{}, breaks:[]});
+  restored=true;
   $('segmentError').textContent='保存后恢复原文和自动注音，笔记保留。';
 };
 for(const button of document.querySelectorAll('[data-pref]'))button.onclick=()=>{
@@ -111,20 +160,46 @@ $('backupImport').onclick=()=>action('backupImport');
 $('pasteOpen').onclick=()=>{$('pasteError').textContent='';$('pasteDialog').showModal();$('pasteText').focus();};
 $('pasteForm').onsubmit=e=>{e.preventDefault();action('pasteLyrics',$('pasteText').value);};
 $('segmentsOpen').onclick=()=>{if(state.lines.length)openLineEditor(Math.max(0,state.active));else toast('请先导入或播放有歌词的歌曲。',true);};
-$('segmentLine').onchange=fillSegment;
+function hasChanges(){
+  return restored || wholeDraft()!==originalDraft || wordEditor.changed() ||
+    $('noteInput').value.trim() || JSON.stringify(draftNotes)!==JSON.stringify(state.lines[editingIndex]?.segments?.notes||[]);
+}
+$('segmentLine').onchange=()=>{
+  if(hasChanges() && !confirm('本句还有未保存的修改。放弃修改并切换歌词行？')){
+    $('segmentLine').value=editingIndex;return;
+  }
+  fillSegment();
+};
+// 兼容没有 dialog.requestClose() 的旧版 Qt WebEngine；Esc 和关闭按钮共用一次判断。
+const discardLineDraft=()=>!$('saveReading').disabled && (!hasChanges() || confirm('放弃本句未保存的修改？'));
+$('segmentDialog').addEventListener('cancel',e=>{if(!discardLineDraft())e.preventDefault();});
+$('segmentDialog').querySelector('.close-dialog').onclick=()=>{if(discardLineDraft())$('segmentDialog').close();};
 $('segmentForm').onsubmit=e=>{
   e.preventDefault();
   const idx=Number($('segmentLine').value),line=state.lines[idx];
-  if(!line)return;
-  if(!commitPendingNote())return;
-  const fields={original:$('segmentOriginal').value,notes:[...draftNotes],clearText:!$('segmentOriginal').value.trim()};
-  // 自动填入的读音不算手动修正，否则日后改字或修正词典读音时会被旧文本覆盖。
-  for(const [id,key] of [['segmentKana','kana'],['segmentRoman','roman']]){
-    const v=$(id).value;
-    fields[key]=!resetReadings && !line.segments?.[key] && v===autoReadings[key]?'':v;
+  if(!line || $('saveReading').disabled || !commitPendingNote())return;
+  const wordsChanged=wordEditor.changed(), wholeChanged=wholeDraft()!==originalDraft;
+  if(wordsChanged && wholeChanged && !confirm('两种模式都改过。只保存'+(editMode==='words'?'逐词':'整句')+'编辑和笔记，放弃另一份修改？'))return;
+  const saved=restored?{}:(line.segments||{});
+  let fields=saved;
+  if(wordsChanged && (!wholeChanged || editMode==='words')){
+    fields=wordEditor.fields();
+  }else if(wholeChanged){
+    const original=$('segmentOriginal').value;
+    fields={original,clearText:!original.trim()};
+    // 没有改动文字时，切换整句显示或只标记换气都不应破坏查词的分词边界。
+    if(saved.parts && original.replaceAll('/','')===line.text){
+      fields.parts=saved.parts;fields.readingSystem=saved.readingSystem;
+      fields.cuts=[];let cursor=0;
+      for(const ch of original){if(ch==='/')fields.cuts.push(cursor);else cursor++;}
+    }
+    for(const [id,key] of sentenceInputs){
+      const v=$(id).value;
+      fields[key]=!saved[key] && v===autoReadings[key]?'':v;
+    }
   }
-  $('segmentForm').querySelector('.primary-button').disabled=true;
-  action('saveSegments',{index:idx,generation:segmentGeneration,...fields});
+  setSaving(true);
+  action('saveSegments',{index:idx,generation:segmentGeneration,...fields,notes:[...draftNotes],picked:wordEditor.picked});
 };
 
 // 同一设置驱动主谱面与原生浮窗。水平对齐不改变纵向跟随模式，也不重置播放时钟。

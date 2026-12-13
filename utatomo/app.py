@@ -44,7 +44,7 @@ from PySide6.QtWebEngineCore import (
 from .scroll_input import PracticeWebView
 from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
 
-from .line_edits import apply_text, note_tags
+from .line_edits import apply_text, annotate_edit, edit_fields
 from .lyric_export import FORMATS, capture_score, build_export
 from .desktop import MainWindow, Desktop, startup
 from .portable_updates import PortableUpdates
@@ -190,7 +190,7 @@ class Bridge(QObject):
 
     def send(self, kind: str, data):
         if self.ready:
-            if kind in ("lyrics", "segmentsSaved", "readingCorrected"):
+            if kind in ("lyrics", "segmentsSaved"):
                 self.score_generation = self.generation
                 data = dict(data, generation=self.generation)
             self.event.emit(kind, json.dumps(data, ensure_ascii=False))
@@ -324,8 +324,6 @@ class Bridge(QObject):
             kind = (
                 "clientPathError"
                 if name == "saveClientPath"
-                else "correctError"
-                if name == "correct"
                 else "libraryError"
                 if name.startswith("library")
                 else "error"
@@ -351,38 +349,19 @@ class Bridge(QObject):
             if not 0 <= idx < len(self.lines) or value["generation"] != self.generation:
                 raise ValueError("歌词已改变，请重新选择。")
             line = self.lines[idx]
-            fields = {
-                k: str(value.get(k, "")).strip() for k in ("original", "kana", "roman")
-            }
-            if fields["original"] == line.get("editSource", line)["text"]:
-                fields["original"] = ""
-            if any(
-                v and (len(v) > 2000 or any(not part.strip() for part in v.split("/")))
-                for v in fields.values()
-            ):
-                raise ValueError("斜线之间不能为空，每项最多 2000 字。")
-            if value.get("clearText") and not fields["original"] and line.get("editSource", line)["text"]:
-                fields["clearText"] = True
-            tags = note_tags(value.get("notes", line.get("segments", {}).get("notes", [])))
-            if tags:
-                fields["notes"] = tags
+            fields = edit_fields(line, value)
             key = self._segment_key(line, idx)
             edited = apply_text(line, fields)
             self.generation += 1
             scope = self._reading_scope()
 
             # 只在语言线程生成改写后的注音；回到 GUI 线程验证歌曲仍一致后才提交。
-            def annotate_edit():
-                if not edited.get("tokens"):
-                    self._enrich([edited], scope)
-                return edited
-
             self._work(
                 self.language_pool,
                 "lineEdited",
-                annotate_edit,
+                lambda: annotate_edit(self.annotator, edited, scope),
                 self.generation,
-                {"index": idx, "key": key, "fields": fields},
+                {"index": idx, "key": key, "fields": fields, "picked": value.get("picked")},
             )
         elif name == "editSegments":
             # 右键命中的是当时屏幕上的行；切歌或换版本后不把同一行号解释为新歌词。
@@ -395,7 +374,8 @@ class Bridge(QObject):
                 dict(
                     generation=self.generation,
                     index=target.get("index", value if isinstance(value, int) else None),
-                    tab=target.get("tab", "text"),
+                    tab=target.get("tab", "words"),
+                    picked=target.get("picked"),
                 ),
             )
         elif name == "copyLyric":
@@ -647,6 +627,12 @@ class Bridge(QObject):
             )
             if directory:
                 self.send("clientPathSelected", {"directory": directory})
+        elif name == "copyKana":
+            # 只允许本地字典复制一个平假名读音，不开放 WebEngine 的系统剪贴板权限。
+            if not isinstance(value, str) or not re.fullmatch(r"[ぁ-ゖー]{1,128}", value):
+                raise ValueError("请选择字典中的一个读音。")
+            QApplication.clipboard().setText(value)
+            self.send("kanaCopied", {"kana": value})
         elif name == "dictionary":
             if value.get("language") == "zh":
                 self.send("dictionary", {"token": value, "source": "离线粤语读音",
@@ -660,26 +646,21 @@ class Bridge(QObject):
                 extra=value,
             )
         elif name == "correct":
-            scope = self._reading_scope()
-            if value.get("scope") != scope or not any(
-                t.get("lineKey") == value.get("lineKey") and t.get("tokenStart") == value.get("tokenStart")
-                and t["text"] == value["text"]
-                and t.get("readingSystem", "default") == value.get("readingSystem", "default")
-                for line in self.lines for t in line.get("tokens", []) + line.get("cantoneseTokens", [])
-            ):
+            # 兼容旧单词入口。和整句共用一份练唱稿，不能为改一个音而重新分词整首歌。
+            if value.get("scope") != self._reading_scope():
                 raise ValueError("歌词已切换，请重新选择需要修正的词。")
-            self.generation += 1
-            token, reading = str(value["text"]), str(value["reading"])
-            snapshot = json.loads(json.dumps(self.lines))
-
-            def correct():
-                if self.annotator is None:
-                    self.annotator = Annotator(DATA)
-                self.annotator.correct(token, reading, scope, value["lineKey"], value["tokenStart"],
-                                       value.get("readingSystem", "default"))
-                return self.annotator.enrich(snapshot, scope)
-
-            self._work(self.language_pool, "corrected", correct, self.generation, {"token": value})
+            for i, line in enumerate(self.lines):
+                tokens = line.get("cantoneseTokens", line["tokens"])
+                for j, token in enumerate(tokens):
+                    if (all(token.get(k) == value.get(k) for k in ("lineKey", "tokenStart", "text"))
+                            and token.get("readingSystem", "default") == value.get("readingSystem", "default")):
+                        parts = list(line.get("segments", {}).get("parts") or
+                                     [dict(text=t["text"], origin=n) for n, t in enumerate(tokens)])
+                        parts[j] = dict(parts[j], reading=value["reading"])
+                        return self._action("saveSegments", dict(
+                            index=i, generation=self.generation, parts=parts, cuts=line.get("breaks", []),
+                            readingSystem="jyutping" if "cantoneseTokens" in line else "default", picked=j))
+            raise ValueError("歌词已切换，请重新选择需要修正的词。")
         elif name == "translate":
             if not self.lines:
                 raise ValueError("请先加载歌词。")
@@ -1104,9 +1085,7 @@ class Bridge(QObject):
             for i,fields in enumerate(changes):
                 if not fields: continue
                 edited=apply_text(annotated[i],fields)
-                if not edited.get("tokens"):
-                    self._enrich([edited],scope)
-                annotated[i]=edited
+                annotated[i]=annotate_edit(self.annotator,edited,scope)
             return annotated
         self.send("busy", {"message": "正在生成离线注音…"})
         # 候选曲目与正在播放的音频可能不同。让署名随这批歌词一起生效；
@@ -1282,9 +1261,6 @@ class Bridge(QObject):
                 if data.get("task") == "lineEdited":
                     self.send("error",dict(data,operation="saveSegments",retryGeneration=self.generation))
                     return
-                if data.get("task") == "corrected":
-                    self.send("correctError", data)
-                    return
                 if data.get("task") == "update":
                     self._finish_update({"status": "error", "message": "检查更新未完成，请稍后重试。"})
                     return
@@ -1315,12 +1291,7 @@ class Bridge(QObject):
                     return
                 self.lines[extra["index"]]=data
                 if self.desktop: self.desktop.last=None
-                self.send("segmentsSaved",dict(index=extra["index"],line=data))
-            elif task == "corrected":
-                for i,line in enumerate(data):
-                    line["segments"]=self.practice.get("segments",{}).get(self._segment_key(line,i),{})
-                self.lines = data
-                self.send("readingCorrected", {"lines": data, "token": extra["token"]})
+                self.send("segmentsSaved",dict(index=extra["index"],line=data,picked=extra.get("picked")))
             elif task in ("annotated", "translated"):
                 if task == "annotated":
                     self.lyric_credit = extra["credit"]
@@ -1652,8 +1623,8 @@ def main():
             QTimer.singleShot(1000, exercise_chime)
 
         def exercise_chime():
-            # 经真实桥接触发并解码随包音效，确认不覆盖已暂停的歌曲。
-            page.runJavaScript("action('chime');")
+            # 等待音效时走一次真实的离线检索。词库按需加载，光看首页无法发现漏打包。
+            page.runJavaScript("action('chime'); openKanjiDictionary('明日');")
             QTimer.singleShot(700, after_chime)
 
         def after_chime():
@@ -1669,7 +1640,19 @@ def main():
         def after_chime_repeat():
             check("重复音效继续播放", bridge.chime_player.isPlaying())
             bridge.chime_player.stop()
-            capture()
+
+            def finish_lookup(ready):
+                check("随包日语字典可查明日的多种读音", ready)
+                QTimer.singleShot(200, capture)
+
+            page.runJavaScript("""
+                (() => {
+                  const values = [...document.querySelectorAll('#kanjiDetails .kanji-meaning button')]
+                    .map(button => button.textContent);
+                  $('kanjiDialog').close();
+                  return values.includes('あす') && values.includes('あした');
+                })()
+            """, finish_lookup)
 
         def capture():
             check("精细跳转 9.500 秒", abs(bridge.player.position() - 9500) <= 30)

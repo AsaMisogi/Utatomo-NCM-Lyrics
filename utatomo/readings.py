@@ -6,6 +6,8 @@ from functools import lru_cache
 
 HAN = re.compile(r"[\u3400-\u9fff々]")
 KANA = re.compile(r"[ぁ-ゖー]")
+# 小写平假名、片假名和半角片假名；大写的「つ / ツ」是有元音的独立音节。
+SOKUON = re.compile(r"[っッｯ]+")
 ROMAJI = {}
 for syllables, kana in (
     ("a i u e o", "あいうえお"), ("ka ki ku ke ko", "かきくけこ"),
@@ -34,6 +36,19 @@ def hira(text):
                    for c in unicodedata.normalize("NFKC", text))
 
 
+def token_note(token, roman, fallback=""):
+    """桌面单独显示读音、导出练唱稿时，不把已经移到后一个词的促音再补回。
+
+    一般缺读音仍按调用处的规则保留原文或标点。手写罗马音优先，假名模式不变。
+    """
+    if roman:
+        if token.get("romaji"):
+            return token["romaji"]
+        if token.get("language") == "ja" and SOKUON.fullmatch(token.get("reading") or token["text"]):
+            return ""
+    return token.get("reading") or fallback
+
+
 def reading_kana(text):
     """保留空格的 n 边界（n a → んあ）；不识别的英文整行拒绝使用。"""
     text = hira(text).lower().replace("’", "'")
@@ -55,7 +70,10 @@ def reading_kana(text):
             elif chunk[0] == "n" and (len(chunk) == 1 or chunk[1] not in "aiueoyn"):
                 result.append("ん")
                 chunk = chunk[1:]
-            elif len(chunk) > 1 and chunk[0] == chunk[1] and chunk[0] not in "aeioun":
+            # Hepburn 在 ch 前写 t，不能只识别 kk / tt 等重复字母。
+            elif chunk.startswith("tch") or (
+                len(chunk) > 1 and chunk[0] == chunk[1] and chunk[0] not in "aeioun"
+            ):
                 result.append("っ")
                 chunk = chunk[1:]
             elif chunk.startswith("nn"):

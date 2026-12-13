@@ -1,19 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <defs>
-    <linearGradient id="forest" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#47745e"/><stop offset="1" stop-color="#183f35"/>
+    <linearGradient id="violet" x1="0" y1="0" x2=".75" y2="1">
+      <stop stop-color="#ad92ff"/>
+      <stop offset=".52" stop-color="#8059ea"/>
+      <stop offset="1" stop-color="#4b33b0"/>
     </linearGradient>
-    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
-      <stop stop-color="#fff9e8"/><stop offset="1" stop-color="#e7edda"/>
+    <linearGradient id="ribbon" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#fff5eb"/><stop offset="1" stop-color="#ffbdde"/>
     </linearGradient>
   </defs>
-  <!-- 保留透明外缘，在浅色和深色桌面上都有清晰轮廓。 -->
-  <rect x="8" y="8" width="240" height="240" rx="58" fill="url(#forest)"/>
-  <rect x="9" y="9" width="238" height="238" rx="57" fill="none" stroke="#a9c4ac" stroke-opacity=".24" stroke-width="2"/>
-  <!-- 歌词线与音符组成「文字伴随歌声」，小尺寸仍保留主轮廓。 -->
-  <path d="M53 94H111M53 122H96M53 150H85" fill="none" stroke="#e6edd9" stroke-width="11" stroke-linecap="round" opacity=".9"/>
-  <path d="M143 165V82C162 85 181 77 196 65V91C184 100 171 104 158 104V172" fill="url(#cream)"/>
-  <ellipse cx="136" cy="174" rx="25" ry="18" transform="rotate(-22 136 174)" fill="url(#cream)"/>
-  <!-- 暖金圆点呼应原有日光主题，避免使用缩小后无法辨认的文字。 -->
-  <circle cx="67" cy="186" r="8" fill="#e8c878"/>
+  <!-- 圆角底留出透明边；音符与 U 共用一笔，大轮廓优先照顾任务栏的小尺寸。 -->
+  <rect x="6" y="6" width="244" height="244" rx="65" fill="url(#violet)"/>
+  <path fill="url(#ribbon)" d="M140 71C140 60 148 54 157 54C178 54 186 69 207 72C216 73 220 80 216 89C203 116 176 113 140 97Z"/>
+  <path fill="#fff" d="M42 117A15 15 0 0 1 72 117V145Q72 175 93 184
+    C91 158 119 142 140 140V70A15 15 0 0 1 170 70V156
+    C170 240 42 244 42 145Z"/>
+  <path fill="#ffe594" d="M89 37Q94 65 119 68Q94 72 89 98Q85 72 59 68Q85 64 89 37Z"/>
 </svg>

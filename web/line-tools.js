@@ -1,27 +1,10 @@
 /* 右键命中行、查词选中行和播放中的行是三个不同位置；编辑入口始终传明确的行号。 */
 "use strict";
-function openLineEditor(index, tab="text") {
-  if (state.lines[index]) action("editSegments",{index,tab,generation:state.scoreGeneration});
+function openLineEditor(index, tab="words", picked=null) {
+  if (state.lines[index]) action("editSegments",{index,tab,picked,generation:state.scoreGeneration});
 }
-$("correctWholeLine").onclick = () => {
-  const index = state.tokenLine;
-  if (!state.lines[index]) return;
-  if ($("correctReading").value!==state.correctionToken?.reading &&
-      !confirm("当前词的读音还未保存。放弃这项修改，转到整句编辑？"))return;
-  $("correctDialog").close();
-  openLineEditor(index);
-};
 
 let draftNotes = [];
-function setEditorTab(notes) {
-  $("lineTextTab").setAttribute("aria-pressed",String(!notes));
-  $("lineNotesTab").setAttribute("aria-pressed",String(notes));
-  $("lineTextFields").hidden = notes;
-  $("lineNoteFields").hidden = !notes;
-  $("resetSentence").hidden = notes;
-}
-$("lineTextTab").onclick = () => setEditorTab(false);
-$("lineNotesTab").onclick = () => {setEditorTab(true); $("noteInput").focus();};
 function loadNoteDraft(tags) {
   draftNotes = [...tags]; $("noteInput").value = ""; drawNoteDraft();
 }
@@ -39,7 +22,7 @@ function commitPendingNote() {
   const text=$("noteInput").value.trim();
   if(!text) return true;
   if(!draftNotes.includes(text) && draftNotes.length>=16){
-    setEditorTab(true);$("segmentError").textContent="每句最多 16 个标签，请先移除一个。";$("noteInput").focus();return false;
+    setEditorTab("notes");$("segmentError").textContent="每句最多 16 个标签，请先移除一个。";$("noteInput").focus();return false;
   }
   if(!draftNotes.includes(text)) draftNotes.push(text);
   $("noteInput").value="";$("segmentError").textContent="";drawNoteDraft();return true;
@@ -129,7 +112,7 @@ lineMenu.onclick=e=>{
   if(!key || !menuRow?.isConnected)return;
   const index=Number(menuRow.dataset.index),line=state.lines[index];
   lineMenu.hidePopover();menuRow.focus({preventScroll:true});
-  if(key==="edit" || key==="notes")openLineEditor(index,key==="notes"?"notes":"text");
+  if(key==="edit" || key==="notes")openLineEditor(index,key==="notes"?"notes":"words");
   if(key==="copy")action("copyLyric",{index,generation:state.scoreGeneration});
   if(key==="play")action("seekAndPlay",Math.max(0,Math.min(state.duration,line.start+state.offset)));
   if(key==="loop")action("loop",[Math.max(0,line.start+state.offset),Math.min(state.duration,lineEnd(index)+state.offset)]);
@@ -144,5 +127,15 @@ lineMenu.onkeydown=e=>{
   if(next!==undefined){e.preventDefault();items[next].focus();}
 };
 document.addEventListener("keydown",e=>{if(e.key==="Escape" && tipAnchor)hideNoteTip();});
+// Qt 的右键按下和抬起可能由不同控件消费；不依赖 Chromium 的成对轻触自动关闭。
+// 在捕获阶段收起，不拦截目标按钮自身的点击，也不把菜单焦点强制送回原行。
+function dismissOutside(e){
+  if(lineMenu.matches(":popover-open") && !e.composedPath().includes(lineMenu))lineMenu.hidePopover();
+}
+for(const event of ["pointerdown","focusin","contextmenu","click"]){
+  document.addEventListener(event,dismissOutside,true);
+}
+document.addEventListener("wheel",dismissOutside,{capture:true,passive:true});
+window.addEventListener("blur",closeLineTools);
 $("lyricViewport").addEventListener("scroll",()=>{if(tipAnchor)hideNoteTip();},{passive:true});
 window.addEventListener("resize",closeLineTools);

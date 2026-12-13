@@ -5,6 +5,8 @@ import json
 import re
 from dataclasses import dataclass
 
+from .readings import token_note
+
 FORMATS = {"lrc": "LRC 歌词", "srt": "SubRip 字幕", "vtt": "WebVTT 字幕",
            "md": "Markdown", "txt": "纯文本", "json": "结构化歌词", "png": "PNG 图片"}
 TIMED = {"lrc", "srt", "vtt"}
@@ -55,12 +57,12 @@ def _project(line, reading, cuts, translation, notes=False):
             readings[mode] = manual if cuts else manual.replace("/", "")
             continue
         # 不把没有读音的整行原文重复输出；有注音时仍保留中间的假名、空格和标点。
-        parts = [(t["romaji"] if mode == "roman" else "") or t["reading"] for t in line["tokens"]]
-        if any(parts):
+        roman = mode == "roman"
+        if any(token_note(t, roman) for t in line["tokens"]):
             # 罗马音及粤拼按词留空隙，保留原有标点，不把相邻音节黏成一个词。
             output = ""
-            for t, note in zip(line["tokens"], parts):
-                part = note or t["text"]
+            for t in line["tokens"]:
+                part = token_note(t, roman, t["text"])
                 if output and part and output[-1].isascii() and output[-1].isalnum() and part[0].isascii() and part[0].isalnum():
                     output += " "
                 output += part
@@ -70,7 +72,7 @@ def _project(line, reading, cuts, translation, notes=False):
     # JSON 保留自动/修正后的逐词映射。整行手填读音优先，不能声称它已对齐到词。
     keys = [("roman" if mode == "roman" else "reading", mode) for mode in modes if not fields.get(mode)]
     if keys and readings:
-        row["tokens"] = [dict(text=t["text"], **{k: (t["romaji"] if m == "roman" else "") or t["reading"]
+        row["tokens"] = [dict(text=t["text"], **{k: token_note(t, m == "roman")
                                                 for k, m in keys}) for t in line["tokens"]]
     return row
 

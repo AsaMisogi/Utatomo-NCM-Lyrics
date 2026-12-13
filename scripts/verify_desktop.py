@@ -131,6 +131,8 @@ def run():
             "document.querySelector('#toolsDialog .close-dialog').click();lyricRows[0].querySelector('.edit-line').click()"
         )
         wait(lambda: js("$('segmentDialog').open"))
+        assert js("!$('lineWordFields').hidden && $('correctReading').value==='そら'")
+        js("$('lineTextTab').click()")
         assert js(
             "$('segmentOriginal').value==='青空' && $('segmentKana').value==='そら'"
         )
@@ -477,7 +479,7 @@ def run():
         js("lyricRows[1].querySelector('.edit-line').click()")
         wait(lambda: js("$('segmentDialog').open"))
         assert js("$('segmentLine').value==='1'")
-        js("$('segmentOriginal').value='君と歌う';$('segmentForm').requestSubmit()")
+        js("$('lineTextTab').click();$('segmentOriginal').value='君と歌う';$('segmentForm').requestSubmit()")
         wait(lambda: bridge.lines[1]["text"] == "君と歌う")
         bridge._select_version(bridge.selected_version)
         wait(

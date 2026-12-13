@@ -223,7 +223,8 @@
   setDictionary(true); keptRow.querySelector('.token-base').click();
   check('罗马音模式查词仍使用完整词原形', actions.at(-1)?.[0]==='dictionary' && actions.at(-1)?.[1]?.lemma==='逃げ出す' && $('dictReading').textContent==='nigedashi');
   $('correctButton').click();
-  check('注音修正仍编辑原始假名', $('correctReading').value==='にげだし'); $('correctDialog').close();
+  onEvent('segmentEditor',actions.at(-1)[1]);
+  check('注音修正仍编辑原始假名', $('correctReading').value==='にげだし'); $('segmentDialog').close();
   $('rubyToggle').checked=false; display();
   check('罗马音服从注音总开关', getComputedStyle(keptRow.querySelector('rt')).display==='none');
   $('rubyToggle').checked=true; display();
@@ -284,7 +285,8 @@
   check('设置弹窗期间后台不持续改写 DOM，播放状态仍接收', modalOpen && backgroundWrites===0 && state.playing && lastPlayback.position===1700);
   check('所有模态遮罩移除 GPU 背景模糊', getComputedStyle($('toolsDialog'),'::backdrop').backdropFilter==='none');
   $('toolsDialog').close(); await wait(130);
-  check('关闭弹窗立即恢复真实播放位置和按钮', !modalOpen && $('playGlyph').textContent==='Ⅱ' && $('position').textContent!==time(1000));
+  check('关闭弹窗立即恢复真实播放位置和按钮', !modalOpen && $('play').classList.contains('playing') &&
+    $('play').getAttribute('aria-label')==='暂停' && $('position').textContent!==time(1000));
   onEvent('mode',{mode:'local'}); state.pendingSeek=null;
   updatePlayback({position:1000, duration:40000, playing:false, canSeek:true});
   check('粤拼默认关闭', !state.cantonese && !$('cantoneseToggle').checked);
@@ -301,13 +303,14 @@
   check('粤拼切换保持歌词行、循环和手动浏览位置', lyricRows[0]===yueRow && state.loop===yueLoop && state.resumeFollowAt===Infinity && state.scrollTarget===null);
   check('粤拼偏好写入且默认字段与罗马音独立', JSON.parse(localStorage.getItem('utatomo-display')).cantonese===true && !state.romaji);
   setDictionary(true); yueRow.querySelector('.token').click(); $('correctButton').click();
-  $('correctReading').value='ngo4'; $('correctForm').dispatchEvent(new Event('submit',{cancelable:true}));
-  check('粤拼修正提交独立系统标记并等待保存回执', actions.at(-1)[0]==='correct' && actions.at(-1)[1].readingSystem==='jyutping' && $('correctDialog').open && $('saveReading').disabled);
-  onEvent('correctError',{message:'读音格式错误'});
-  check('修正失败保留输入并允许重试', $('correctDialog').open && $('correctReading').value==='ngo4' && !$('saveReading').disabled && !$('correctError').hidden);
+  onEvent('segmentEditor',actions.at(-1)[1]);
+  $('correctReading').value='ngo4'; $('segmentForm').requestSubmit();
+  check('粤拼修正提交独立系统标记并等待保存回执', actions.at(-1)[0]==='saveSegments' && actions.at(-1)[1].readingSystem==='jyutping' && actions.at(-1)[1].parts[0].reading==='ngo4' && $('segmentDialog').open && $('saveReading').disabled);
+  onEvent('error',{operation:'saveSegments',message:'读音格式错误'});
+  check('修正失败保留输入并允许重试', $('segmentDialog').open && $('correctReading').value==='ngo4' && !$('saveReading').disabled && $('segmentError').textContent==='读音格式错误');
   const corrected={...yueLine,cantoneseTokens:yueTokens.map((t,i)=>i===0?{...t,reading:'ngo4',source:'本句用户校正'}:t)};
-  onEvent('readingCorrected',{lines:[corrected],token:yueTokens[0]});
-  check('保存仅更新词内读音，保留歌词行及循环浏览状态', !$('correctDialog').open && lyricRows[0]===yueRow && yueRow.querySelector('rt').textContent==='ngo4' && state.loop===yueLoop && state.resumeFollowAt===Infinity);
+  onEvent('segmentsSaved',{index:0,line:corrected,picked:0});
+  check('保存仅更新所在行，保留歌词行及循环浏览状态', !$('segmentDialog').open && lyricRows[0]===yueRow && yueRow.querySelector('rt').textContent==='ngo4' && state.loop===yueLoop && state.resumeFollowAt===Infinity);
   setDictionary(false); state.loop=null; state.resumeFollowAt=0;
   const libraryData={tracks:[{key:'local:sample',source:'local',title:'本地练唱示例',artist:'原创',path:'C:/Music/sample.wav',duration:40000,favorite:false,available:true},
     {key:'cloud:123',source:'cloud',songId:'123',title:'粤语练唱示例',artist:'示例歌手',album:'原创示例',duration:80000,favorite:true,available:true},

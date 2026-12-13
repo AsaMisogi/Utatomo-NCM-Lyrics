@@ -16,18 +16,21 @@
     <link rel="stylesheet" href="studio.css" />
     <script src="theme.js" defer></script>
     <script src="app.js" defer></script>
+    <script src="word-editor.js" defer></script>
     <script src="practice.js" defer></script>
     <script src="line-tools.js" defer></script>
     <link rel="stylesheet" href="line-tools.css" />
     <script src="lyric-export.js" defer></script>
     <script src="library.js" defer></script>
+    <link rel="stylesheet" href="kanji.css" />
+    <script src="kanji.js" defer></script>
   </head>
   <body>
     <svg class="icon-defs" aria-hidden="true">
       <defs>
-        <symbol id="i-note" viewBox="0 0 24 24"><path d="M4 5h16v10l-5 5H4zM14 20v-6h6M8 9h8"/></symbol>
-        <symbol id="i-edit" viewBox="0 0 24 24"><path d="m4 16 12-12 4 4L8 20l-5 1ZM13 7l4 4"/></symbol>
-        <symbol id="i-copy" viewBox="0 0 24 24"><path d="M8 8h12v13H8zM16 5V3H4v13h2"/></symbol>
+        <symbol id="i-note" viewBox="0 0 24 24"><path d="M3 6q0-3 3-3h12q3 0 3 3v8l-7 7H6q-3 0-3-3zM14 21v-4q0-3 3-3h4M8 8h8m-8 4h3"/></symbol>
+        <symbol id="i-edit" viewBox="0 0 24 24"><path d="m4 15 11-11a3.5 3.5 0 0 1 5 5L9 20l-6 1zM13 6l5 5"/></symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M4 16q-1-.5-1-2V6q0-3 3-3h8q1.5 0 2 1"/></symbol>
         <symbol id="i-cloud" viewBox="0 0 24 24">
           <path d="M7 18h11a4 4 0 0 0 .2-8A6 6 0 0 0 6.6 8.2 5 5 0 0 0 7 18Z" />
         </symbol>
@@ -37,21 +40,23 @@
           <ellipse cx="16.5" cy="16" rx="3.5" ry="2.5" />
         </symbol>
         <symbol id="i-folder" viewBox="0 0 24 24">
-          <path d="M3 7V4h7l3 3h8v13H3Zm0 3h18" />
+          <path d="M2 7q0-3 3-3h4l3 3h7q3 0 3 3v7q0 3-3 3H5q-3 0-3-3ZM2 10h20" />
         </symbol>
         <symbol id="i-book" viewBox="0 0 24 24">
           <path d="M12 5v15M3 4q5-1 9 2 4-3 9-2v15q-5-1-9 2-4-3-9-2Z" />
         </symbol>
+        <symbol id="i-kanji" viewBox="0 0 24 24">
+          <path d="M5 18q-1 0-1-2V6q0-3 3-3h11q2 0 2 2v12H7a2 2 0 0 0 0 4h13M18 17v4"/>
+          <path d="M12 6v2M8 8h8m-1 0q-1 4-6 6m1-4q2 3 5 4"/>
+        </symbol>
         <symbol id="i-repeat" viewBox="0 0 24 24">
-          <path
-            d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-3v4a3 3 0 0 1-3 3H3"
-          />
+          <path d="m17 2 4 4-4 4M3 11q0-5 5-5h13M7 22l-4-4 4-4m14-3q0 5-5 5H3"/>
         </symbol>
         <symbol id="i-prev" viewBox="0 0 24 24">
-          <path d="M5 5v14m14-14L8 12l11 7Z" />
+          <path fill="currentColor" stroke="none" d="M4 5.5a1.5 1.5 0 0 1 3 0v13a1.5 1.5 0 0 1-3 0zM20 6q0-3-2.6-1.4l-9 5.6q-2.8 1.8 0 3.6l9 5.6Q20 21 20 18z"/>
         </symbol>
         <symbol id="i-next" viewBox="0 0 24 24">
-          <path d="M19 5v14M5 5l11 7-11 7Z" />
+          <use href="#i-prev" transform="translate(24 0) scale(-1 1)"/>
         </symbol>
         <symbol id="i-search" viewBox="0 0 24 24">
           <circle cx="10" cy="10" r="7" />
@@ -67,12 +72,11 @@
         <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M3 6h1m-1 6h1m-1 6h1" /></symbol>
         <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" /></symbol>
         <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" /></symbol>
-        <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7Z" /></symbol>
+        <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 6Q6 2 9.5 4L20 10Q23.5 12 20 14L9.5 20Q6 22 6 18Z"/></symbol>
         <symbol id="i-screen" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="3"/><path d="M8 21h8m-4-4v4M6 12l3-3 3 3 5-5"/></symbol>
         <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></symbol>
         <symbol id="i-link" viewBox="0 0 24 24"><path d="m10 14 4-4m-2-3 2-2a4 4 0 0 1 6 6l-3 3m-5 3-2 2a4 4 0 0 1-6-6l3-3"/></symbol>
         <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-11v2"/></symbol>
-        <symbol id="i-align" viewBox="0 0 24 24"><path d="M3 5h18M7 10h10M3 15h18M7 20h10"/></symbol>
       </defs>
     </svg>
     <aside class="sidebar" aria-label="导航与播放来源">
@@ -91,6 +95,9 @@
         <button id="recentButton" class="nav-item"><svg aria-hidden="true"><use href="#i-history" /></svg>最近播放<span id="recentCount" class="nav-count">0</span></button>
         <button id="libraryButton" class="nav-item"><svg aria-hidden="true"><use href="#i-heart" /></svg>曲库收藏</button>
       </nav>
+      <div class="companion" aria-hidden="true">
+        <img id="asako" src="asako-still.webp" alt="" width="208" height="208" draggable="false" />
+      </div>
       <div class="sidebar-bottom">
         <button id="statusButton" class="nav-item" popovertarget="sessionStatus"><svg aria-hidden="true"><use href="#i-info" /></svg>播放信息</button>
         <button id="helpButton" class="nav-item"><svg aria-hidden="true"><use href="#i-help" /></svg>使用指南</button>
@@ -126,7 +133,8 @@
           <label class="score-size">字号 <input id="quickFontSize" type="range" min="20" max="64" value="34" aria-label="歌词字号" /><output id="quickFontLabel">34</output></label>
         <div class="score-tools">
           <button id="versionsFold" class="score-tool" aria-expanded="false" aria-controls="versionsGroup" title="歌曲版本、时间轴与跟随">版本与跟随 <svg class="disclosure" aria-hidden="true" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></button>
-          <button id="alignment" class="score-tool" title="切换歌词对齐方式"><svg aria-hidden="true"><use href="#i-align" /></svg><span>居中</span></button>
+          <button id="alignment" class="score-tool" title="切换歌词对齐方式"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 15h18"/><path class="short-lines" d="M7 10h10M7 20h10"/></svg><span>居中</span></button>
+          <button id="openKanji" class="score-tool" aria-haspopup="dialog" title="离线查询汉字的音读、训读和词语"><svg aria-hidden="true"><use href="#i-kanji" /></svg>日语字典</button>
           <button id="searchButton" class="score-tool search-tool" title="搜索歌词" aria-label="搜索歌词"><svg aria-hidden="true"><use href="#i-search" /></svg></button>
           <button id="importMenu" class="import-trigger" popovertarget="importPopover"><svg aria-hidden="true"><use href="#i-plus" /></svg>导入歌词</button>
           <button id="exportOpen" class="score-tool" aria-haspopup="dialog" aria-controls="exportDialog" title="导出当前练唱谱" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>导出</button>
@@ -181,6 +189,9 @@
               ×
             </button>
           </div>
+          <button id="kanjiFromWord" type="button" aria-haspopup="dialog">
+            <svg aria-hidden="true"><use href="#i-kanji" /></svg>查日语读音
+          </button>
           <div id="dictEmpty">
             <svg><use href="#i-book" /></svg>
             <h3>点选歌词里的词</h3>
@@ -250,7 +261,11 @@
               title="播放 / 暂停（空格）"
               aria-label="播放"
             >
-              <span id="playGlyph">▶</span></button
+              <!-- 两半共边的圆角三角形，与暂停的两条短柱逐点对应。光学中心向右补偿尖端。 -->
+              <svg id="playGlyph" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6 Q6 2 9.5 4 L13 6 Q13 6 13 6 L13 18 Q13 18 13 18 L9.5 20 Q6 22 6 18 Z"/>
+                <path d="M12.4 5.66 Q12.4 5.66 12.4 5.66 L20 10 Q21.75 11 21.75 12 L21.75 12 Q21.75 13 20 14 L12.4 18.34 Q12.4 18.34 12.4 18.34 Z"/>
+              </svg></button
             ><button
               id="nextLine"
               class="icon-button"
@@ -388,6 +403,7 @@
         <div class="theme-preview"><div id="themeSample"></div><strong><em>朝の</em>光を追いかけて</strong><span>追逐清晨的阳光</span></div>
         <label class="setting-row">色板<select id="themePreset"><option value="studio">紫灰</option><option value="tide">海雾</option><option value="amber">琥珀</option><option value="custom">自定义</option></select></label>
         <div class="setting-row">外观<div class="segmented"><button data-scheme-choice="light">亮色</button><button data-scheme-choice="dark">深色</button></div></div>
+        <label class="setting-row"><span>侧栏的 Asako</span><select id="companionMode"><option value="auto">循环唱歌（跟随系统动效）</option><option value="still">静态</option><option value="off">隐藏</option></select></label>
         <div class="theme-pickers"><label><input type="color" id="theme-bg">背景</label><label><input type="color" id="theme-text">文字</label><label><input type="color" id="theme-accent">已唱与强调色</label></div>
         <p id="themeContrast" role="status"></p><p class="muted">在预设上调色会用这套配色替换「自定义」。亮色和深色分别保存。</p><button id="themeReset" class="text-button">将当前外观恢复为紫灰</button>
       </section><section id="pref-desktop" hidden><h3>桌面歌词</h3><div id="deskPreview" aria-label="桌面歌词配色预览"><div id="deskSwatch"><small id="previewNote" hidden></small><strong id="previewInk"><b><ruby>朝<rt>あさ</rt></ruby>の</b><ruby>光<rt>ひかり</rt></ruby></strong><span id="previewTrans">清晨的光</span></div></div><div class="pref-checks"><label><input type="checkbox" data-desk="enabled"> 显示浮窗</label><label><input type="checkbox" data-desk="topmost" checked> 窗口置顶</label><label><input type="checkbox" data-desk="pinned"> 钉住并穿透鼠标</label></div>
@@ -443,9 +459,35 @@
     <div id="noteTip" popover="manual" role="tooltip"></div>
     <dialog id="segmentDialog" aria-labelledby="segmentTitle"><form id="segmentForm">
       <div class="modal-title"><h2 id="segmentTitle">编辑练唱句</h2><button type="button" class="close-dialog icon-button" aria-label="关闭">×</button></div>
-      <label>歌词行<select id="segmentLine"></select></label>
-      <div class="editor-switch" role="group" aria-label="本句编辑内容"><button type="button" id="lineTextTab" aria-pressed="true">原文与注音</button><button type="button" id="lineNotesTab" aria-pressed="false">笔记标签</button></div>
-      <section id="lineTextFields">
+      <select id="segmentLine" aria-label="歌词行"></select>
+      <div class="editor-switch" role="group" aria-label="本句编辑内容">
+        <button type="button" id="lineWordTab" aria-pressed="true">逐词编辑</button>
+        <button type="button" id="lineTextTab" aria-pressed="false">整句编辑</button>
+        <button type="button" id="lineNotesTab" aria-pressed="false">笔记标签</button>
+      </div>
+      <section id="lineWordFields">
+        <div class="word-heading"><span>点选词语，修改原文或读音</span>
+          <select id="wordSystem" aria-label="本句注音语言"><option value="default">日语 / 英语</option><option value="jyutping">粤语 / 英语</option></select>
+        </div>
+        <div id="wordList" role="group" aria-label="本句分词"></div>
+        <div class="word-fields">
+          <label>当前词<input id="wordText" maxlength="2000" placeholder="输入文字"></label>
+          <label><span id="wordReadingLabel">假名</span><input id="correctReading" maxlength="2000" placeholder="留空恢复自动读音"></label>
+          <label id="wordRomanLabel">罗马音<input id="wordRoman" maxlength="2000" placeholder="按假名自动生成"></label>
+        </div>
+        <div class="word-actions">
+          <button type="button" id="splitWord" title="在当前词的光标位置拆成两词">拆词</button>
+          <button type="button" id="mergeWord">合并后词</button>
+          <button type="button" id="cutWord" title="在当前词前分段，或把光标放在词中分段">分段</button>
+          <button type="button" id="addWord">加词</button>
+          <button type="button" id="removeWord">删词</button>
+          <button type="button" id="undoWord" title="撤销上次拆分、合并、分段或增删词">撤销</button>
+          <button type="button" id="lookupWord"><svg aria-hidden="true"><use href="#i-book"/></svg>日语字典</button>
+        </div>
+        <div id="readingCandidates" class="reading-candidates"></div>
+        <p class="muted" id="wordHint"></p>
+      </section>
+      <section id="lineTextFields" hidden>
       <label>练唱原文<input id="segmentOriginal" maxlength="2000" placeholder="留空清除本句文字，保留时间位置"></label>
       <label>假名 / 注音<input id="segmentKana" maxlength="2000"></label>
       <label>音译 / 罗马音<input id="segmentRoman" maxlength="2000"></label>
@@ -454,7 +496,7 @@
         <div class="note-entry"><input id="noteInput" placeholder="例如：换气、轻唱、尾音延长" maxlength="80"><button type="button" class="outline-button" id="noteAdd">添加</button></div>
         <div id="noteDraft" aria-label="本句笔记"></div><p class="muted">每个标签记一个提示。按 Enter 添加，点标签旁的 × 移除。</p>
       </section>
-      <p id="segmentError" role="alert"></p><div class="dialog-actions"><button type="button" id="resetSentence">恢复原句</button><button class="primary-button">保存本句</button></div>
+      <p id="segmentError" role="alert"></p><div class="dialog-actions"><button type="button" id="resetSentence">恢复原句</button><button class="primary-button" id="saveReading">保存本句</button></div>
     </form></dialog>
     <dialog id="updateDialog" aria-labelledby="updateTitle" aria-describedby="updateDescription">
       <div class="modal-title"><h2 id="updateTitle">发现新版本</h2><button class="close-dialog icon-button" aria-label="关闭">×</button></div>
@@ -485,33 +527,6 @@
       <p id="clientRestartDirectory" class="client-directory"></p>
       <div class="dialog-actions"><button id="cancelClientRestart" autofocus>取消</button><button id="confirmClientRestart" class="primary-button">重启并连接</button></div>
     </dialog>
-    <dialog id="correctDialog" aria-labelledby="correctTitle">
-      <form id="correctForm">
-        <div class="modal-title">
-          <h2 id="correctTitle">修正注音</h2>
-          <button
-            type="button"
-            class="close-dialog icon-button"
-            aria-label="关闭"
-          >
-            ×
-          </button>
-        </div>
-        <p id="correctWord"></p>
-        <div id="readingCandidates" class="reading-candidates"></div>
-        <input
-          id="correctReading"
-          aria-label="修正读音，留空恢复自动注音"
-          aria-describedby="correctError"
-          placeholder="输入平假名或 IPA，留空恢复自动注音"
-        />
-        <p id="correctError" class="inline-error" role="alert" hidden></p>
-        <p class="muted">
-          只修正当前歌曲、当前句中的这个词，不影响其他位置或歌曲。留空恢复歌曲读音或词典读法。
-        </p>
-        <div class="dialog-actions"><button id="correctWholeLine" class="outline-button" type="button">编辑整句与笔记…</button><button id="saveReading" class="primary-button" type="submit">保存注音</button></div>
-      </form>
-    </dialog>
     <dialog id="supportDialog" aria-labelledby="supportTitle" aria-describedby="supportHint">
       <div class="modal-title">
         <h2 id="supportTitle">赞赏作者</h2>
@@ -519,6 +534,40 @@
       </div>
       <div class="support-code"><img src="../assets/wechat-appreciation.png" alt="朝禊ASOGI 的微信赞赏码" loading="lazy" /></div>
       <p id="supportHint"><strong>朝禊ASOGI</strong>用微信「扫一扫」赞赏作者</p>
+    </dialog>
+    <dialog id="kanjiDialog" aria-labelledby="kanjiTitle">
+      <div class="modal-title">
+        <h2 id="kanjiTitle">日语字典</h2>
+        <label class="kanji-query">
+          <svg aria-hidden="true"><use href="#i-search" /></svg>
+          <input type="search" id="kanjiSearch" maxlength="80" autocomplete="off" spellcheck="false"
+                 aria-label="搜索汉字、词语、假名或罗马音" placeholder="汉字、词语、假名或罗马音" autofocus />
+        </label>
+        <button type="button" class="close-dialog icon-button" aria-label="关闭日语字典">×</button>
+      </div>
+      <div class="kanji-layout">
+        <div class="kanji-index">
+          <div class="kanji-scope">
+            <select id="kanjiFilter" aria-label="按读音类型筛选">
+              <option value="">全部</option>
+              <option value="kun">训读</option>
+              <option value="on">音读</option>
+              <option value="name">人名读法</option>
+              <option value="word">词语</option>
+            </select>
+            <span id="kanjiCount" role="status"></span>
+          </div>
+          <div id="kanjiList" role="group" aria-label="字词结果"></div>
+        </div>
+        <div id="kanjiDetails" role="region" aria-label="读音与简义"></div>
+      </div>
+      <div class="kanji-footer">
+        <span id="kanjiHint" role="status"></span>
+        <span>离线 · <a href="https://www.edrdg.org/edrdg/licence.html">EDRDG</a>
+          <a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project">KANJIDIC2</a> /
+          <a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project">JMdict</a> ·
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></span>
+      </div>
     </dialog>
     <dialog id="helpDialog" aria-labelledby="helpTitle">
       <div class="modal-title">
@@ -535,7 +584,7 @@
           打开音频后，自动加载同名 .lrc / .yrc 和 .zh.lrc
           译文。也可通过歌词工具手动导入。原文、注音和译文可以同时显示。
         </p>
-        <h3>修改一句，记下难点</h3><p>右键歌词选「编辑本句」，或点行尾的「编辑」。可以增删文字、改读音，用 / 标记分段。在「笔记标签」里可为同一句记下多个提示。查词时，点「修正注音 → 编辑整句与笔记」也能修改所选词所在行。标签位置和图标模式在「设置 → 阅读与播放」。</p>
+        <h3>修改一句，记下难点</h3><p>右键选「编辑本句」，点行尾「编辑」，或查词后点「修正注音」，默认都能逐词修改。点选一个词可改字、改读音、合并后词或删词。在「当前词」中放置光标后点「拆词」改变词界，点「分段」标记换气。也可切换到「整句编辑」用 / 分段，或在「笔记标签」里记下提示。标签位置和图标模式在「设置 → 阅读与播放」。</p>
         <h3>把歌词放到桌面</h3><p>点播放器上的「桌面歌词」显示或隐藏浮窗；勾选「钉住」让鼠标穿透。悬停歌词三秒后点小锁即可解锁，再用滚轮调字号或右键改样式。</p>
         <h3>精细定位</h3>
         <p>
@@ -543,6 +592,7 @@
           / → 调整 0.1 秒，Shift + ← / → 调整 0.01 秒，↑ / ↓ 切换歌词行。
         </p>
         <h3>读懂歌词</h3>
+        <p>点「日语字典」，离线查「生」的训读、音读，或查「明日」有哪些读法。也能用假名（あす）或罗马音（asu）反查。点读音复制平假名；从编辑器打开时，点读音填回草稿，确认后再保存。</p>
         <p>
           「日语罗马音」默认关闭，开启后日语假名注音改为罗马音，纯假名词也显示罗马音；英语音标不变。开关自动保存，注音总开关仍可隐藏所有注音。勾选词典模式，点击词汇查看释义。Shift +
           点击歌词仍可跳转。日语读法使用词法分析，英文为美式宽式音标；特殊唱法可在词典面板修正。

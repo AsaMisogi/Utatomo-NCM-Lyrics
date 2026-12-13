@@ -27,6 +27,8 @@ def exercise(base, candidate, qa):
     runtime.DATA.mkdir()
     (runtime.DATA / "desktop.json").write_text('{"tray":false}', encoding="utf8")
     (runtime.DATA / "overrides.json").write_text('{"qa":"保留注音"}', encoding="utf8")
+    # 上一版能实际产生的整句稿：升级不能改写或丢掉笔记、斜线断点和手填罗马音。
+    (runtime.DATA / "practice.json").write_text(json.dumps(OLD_PRACTICE, ensure_ascii=False), encoding="utf8")
     # 0.8.3 尚无助手，用候选的助手启动首次迁移；以后用已发行的旧版助手验收兼容性。
     helper = root / "_internal/update/Utatomo-Update.exe"
     if not helper.exists():
@@ -131,6 +133,10 @@ def exercise(base, candidate, qa):
             window.close()
 
 
+OLD_PRACTICE = {"segments": {json.dumps(["netease:123", 0, "明日へ", None], ensure_ascii=False):
+                            {"original": "明日/へ", "kana": "あす/へ", "roman": "asu/e", "notes": ["换气"]}}}
+
+
 def run(base, candidate):
     qa = Path(tempfile.mkdtemp(prefix="update-qa-", dir=ROOT / "build"))
     print(f"QA: {qa}", flush=True)
@@ -148,6 +154,7 @@ def run(base, candidate):
         time.sleep(.25)
     assert (job / "started").read_text() == (job / "version").read_text()
     assert json.loads((root / "data/overrides.json").read_text(encoding="utf8")) == {"qa":"保留注音"}
+    assert json.loads((root / "data/practice.json").read_text(encoding="utf8")) == OLD_PRACTICE
     # 只关闭来自隔离路径的咏伴窗口；正常退出可验证单实例锁与资料的释放。
     import psutil
     processes = [p for p in psutil.process_iter(["exe"]) if p.info["exe"] and Path(p.info["exe"]) == root/"Utatomo.exe"]

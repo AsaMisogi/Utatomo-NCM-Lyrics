@@ -1,25 +1,38 @@
 /* Night Session：工作区由三种明度区分，而不是卡片边框。淡紫只表示播放、选择和焦点。
    字体优先使用本机字族；主谱面与桌面浮窗共用水平对齐，不影响时间轴。 */
 :root{color-scheme:dark;--paper:#17181d;--sidebar:#111216;--surface:#24252d;--ink:#f0eff4;--muted:#a7a6b2;--line:#35353e;--green:#c1b5ff;--sun:var(--green);--active:#27262e;--hover:#303038;--danger:#ffa598;--quiet:#888893;--panel:#202126;--control:#2c2d34;--fill-track:#43434c}
-::selection{color:white;background:#655a89}body{grid-template-columns:84px minmax(0,1fr);background:var(--paper);color:var(--ink)}
+::selection{color:var(--on-accent);background:var(--green)}
+body{background:var(--paper);color:var(--ink);caret-color:var(--green)}
 button,select,input,textarea{accent-color:var(--green)}button:hover{background:var(--hover)}button:active{background:var(--hover)}input:focus-visible,button:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 button:disabled,select:disabled{opacity:.5}
 /* 固定的曲目信息和控制台独占第二行，侧栏与谱面共享其余高度。
    用明确的网格区而非 fixed，打开词典或拉长歌曲标题都不会盖住歌词。 */
 body {
-  --rail-width: clamp(150px, 15vw, 206px);
+  --rail-width: clamp(162px, 15vw, 212px);
   grid-template-columns: var(--rail-width) minmax(0,1fr);
   grid-template-rows: minmax(0,1fr) auto;
 }
-.sidebar {grid-area:1 / 1; padding:24px 13px 12px; gap:0; background:var(--sidebar); border-right:1px solid var(--line)}
+.sidebar {position:relative; grid-area:1 / 1; padding:22px 13px 12px; gap:0; background:var(--sidebar); border-right:1px solid var(--line)}
 main {grid-area:1 / 2; min-width:0; min-height:0; background:var(--paper)}
-.brand {display:flex; align-items:center; justify-content:flex-start; gap:10px; margin:0 8px 32px}
-.brand img {width:33px; height:33px; filter:grayscale(.8)}
+.brand {display:flex; align-items:center; justify-content:flex-start; gap:9px; margin:0 6px 24px}
+.brand img {width:35px; height:35px; user-select:none}
 .brand strong {font:650 21px/1.4 "Microsoft YaHei UI",sans-serif; letter-spacing:.04em}
 .rail-heading {display:block; margin:0 8px 8px; font-size:12px; font-weight:550; letter-spacing:.03em; color:var(--muted)}
-.sidebar .source-tabs {display:flex; gap:2px; margin:0 0 10px; padding:3px; background:var(--paper); border:1px solid var(--line); border-radius:9px}
+/* 留白多时在曲库下方独唱，小窗停靠在标题右侧，不让装饰挤走工具和署名。 */
+.companion {pointer-events:none; display:grid; place-items:center; flex:1 1 0; min-height:0; position:relative}
+#asako {position:absolute; width:116px; height:116px; max-height:100%; object-fit:contain; left:50%; top:50%; transform:translate(-45%,-50%)}
+@media(max-height:840px) {
+  .brand {gap:6px;margin-inline:4px}
+  .brand img {width:30px;height:30px}
+  .brand strong {font-size:19px}
+  .companion {position:absolute; right:1px; top:0; width:clamp(66px,6.2vw,80px); aspect-ratio:1}
+  #asako {width:100%;transform:translate(-50%,-50%)}
+}
+.sidebar .source-tabs {position:relative; isolation:isolate; display:flex; gap:2px; margin:0 0 10px; padding:3px; background:var(--paper); border:1px solid var(--line); border-radius:9px}
+.source-tabs::before {content:""; position:absolute; inset:3px auto 3px 3px; width:calc(50% - 4px); border-radius:6px; background:var(--active); z-index:-1}
+.source-tabs:has(#localMode[aria-pressed=true])::before {transform:translateX(calc(100% + 2px))}
 .source-tabs button {flex:1; display:flex; align-items:center; justify-content:center; gap:4px; padding:6px 0; font-size:12px; border-radius:6px; color:var(--muted)}
-.source-tabs button[aria-pressed=true] {background:var(--active); color:var(--green); font-weight:650}
+.source-tabs button[aria-pressed=true] {background:transparent; color:var(--green); font-weight:650}
 .source-tabs svg {width:15px; height:15px}
 .source-actions {display:grid; gap:6px; margin:0 0 23px; padding-bottom:19px; border-bottom:1px solid var(--line)}
 .source-actions button,.sidebar .nav-item {display:flex; align-items:center; justify-content:flex-start; gap:9px; border-radius:7px; text-align:left; width:100%; min-height:36px; margin:0; padding:7px 10px; font-size:13px; line-height:1.4; white-space:nowrap}
@@ -86,15 +99,20 @@ main {grid-area:1 / 2; min-width:0; min-height:0; background:var(--paper)}
    标题和五个勾选项是同一组；只在可用宽度不足时让右侧辅助工具另起一行。 */
 .score-bar {display:flex; align-items:center; justify-content:flex-start; flex-wrap:wrap; gap:10px 16px; padding:15px clamp(14px,2vw,32px); border-bottom:1px solid var(--line); flex:none}
 .score-bar h1 {margin:0; flex:none; color:var(--ink); font:650 20px/1.35 "Microsoft YaHei UI",sans-serif; letter-spacing:-.02em}
-.score-bar .display-switches {display:flex; flex-wrap:nowrap; gap:4px; margin:0}
+.score-bar .display-switches {display:flex; flex-wrap:nowrap; gap:5px; margin:0}
 .display-switches input {inset:0; cursor:pointer; z-index:1}
-.score-bar .display-switches span {display:flex; align-items:center; gap:5px; min-height:32px; padding:5px 9px; font-size:13px; line-height:1.3; border:1px solid var(--strong-line); border-radius:7px; background:var(--panel); color:var(--ink); white-space:nowrap}
-.score-bar .display-switches span::before {content:""; width:10px; height:10px; border-radius:3px; border:1px solid var(--muted)}
+.score-bar .display-switches span {display:flex; align-items:center; gap:6px; min-height:32px; padding:5px 8px; font-size:13px; line-height:1.3; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--ink); white-space:nowrap}
+.score-bar .display-switches span::before {content:""; width:11px; height:11px; border-radius:4px; border:1px solid var(--quiet)}
 .score-bar .display-switches input:checked+span {border-color:color-mix(in srgb,var(--green) 48%,var(--paper)); background:var(--active); color:var(--green)}
-.score-bar .display-switches input:checked+span::before {content:"✓"; display:grid; place-content:center; color:var(--on-accent); background:var(--green); border-color:var(--green); font:700 10px/1 sans-serif}
+.score-bar .display-switches input:checked+span::before {background:var(--green); border-color:var(--green)}
+.display-switches span::after {content:"";position:absolute;left:13px;top:10px;width:4px;height:7px;border:solid var(--on-accent);border-width:0 2px 2px 0;transform:rotate(45deg) scale(.3);opacity:0}
+.display-switches input:checked+span::after {transform:rotate(45deg);opacity:1}
 .score-bar .display-switches svg {width:15px; height:15px}
 .score-tools {display:flex; align-items:center; gap:5px; margin-left:auto}
-.score-tool,.import-trigger {display:inline-flex; align-items:center; justify-content:center; gap:5px; height:32px; padding:0 9px; border:1px solid var(--strong-line); border-radius:7px; background:var(--panel); color:var(--ink); white-space:nowrap; font-size:12px}
+.score-tool,.import-trigger {display:inline-flex; align-items:center; justify-content:center; gap:5px; height:32px; padding:0 9px; border:1px solid var(--line); border-radius:7px; background:var(--panel); color:var(--ink); white-space:nowrap; font-size:12px}
+#versionsFold,#alignment {border-color:transparent;background:transparent;color:var(--muted)}
+body[data-align=left] .short-lines {transform:translateX(-4px)}
+body[data-align=right] .short-lines {transform:translateX(4px)}
 .score-tools svg {width:15px; height:15px}
 .search-tool {width:32px; padding:0}
 .import-trigger {color:var(--green); font-weight:600}
@@ -122,7 +140,16 @@ body[data-align=right] :is(.lyric-original,.lyric-translation,.segment-strip){te
 .breath::before{content:"/";color:var(--green);font:400 .8em/1 sans-serif;padding:0 .42em}
 .edit-line{position:absolute;right:0;top:50%;transform:translateY(-50%);color:var(--green);background:var(--active);border:1px solid var(--strong-line);padding:5px 8px;font-size:12px;border-radius:6px;opacity:0;pointer-events:none}
 .lyric-line:hover .edit-line,.lyric-line:focus-within .edit-line{opacity:1;pointer-events:auto}
-.lyric-line.active .edit-line{opacity:.85;pointer-events:auto}
+.lyric-line.active .edit-line{opacity:1;pointer-events:auto}
+.lyric-line:focus-visible {outline-color:var(--green)}
+/* 换行时只在空出的左边距里给一个短促的节拍提示；不遮字、不缩放歌词。
+   由三个圆头竖条组成，颜色辨识困难时仍能定位当前行。 */
+.lyric-line.active::before {
+  content:""; position:absolute; pointer-events:none; left:22px; top:50%; margin-top:-9px;
+  width:3px; height:18px; border-radius:2px; color:var(--green); background:currentColor;
+  box-shadow:-6px 0 0 -0.3px currentColor,6px 0 0 -0.3px currentColor;
+  clip-path:polygon(-7px 32%, -1px 32%, -1px 0, 4px 0, 4px 18%, 11px 18%, 11px 82%, 4px 82%, 4px 100%, -1px 100%, -1px 68%, -7px 68%);
+}
 .dictionary-panel{background:var(--panel);border-left:1px solid var(--line);color:var(--ink)}.dictionary-panel #dictReading,.dictionary-panel .tag,.dict-footnote,.dictionary-panel p{color:var(--muted)}.dictionary-panel h2{color:var(--ink)}
 .empty-orbit{background:none;border:0;padding:0;width:68px;height:68px;border-radius:12px;overflow:hidden;margin-bottom:10px}.empty-orbit:before{display:none}.empty-orbit img{width:100%;height:100%}.empty h2{font:600 24px/1.4 "Microsoft YaHei UI",sans-serif;color:var(--ink)}.empty p,.empty .text-button{color:var(--muted)}
 /* 一块底板内左侧认歌，右侧练唱。进度读数使用等宽数字，不随毫秒跳动改变布局。 */
@@ -143,7 +170,12 @@ body[data-align=right] :is(.lyric-original,.lyric-translation,.segment-strip){te
 .seek-row output,.seek-row output:last-child,.speed-label,.ab-controls,.nudge {color:var(--muted)}
 .seek-row output {min-width:57px; font:11px/1.3 Consolas,monospace}
 .play-button,.primary-button {background:var(--green); color:var(--on-accent); box-shadow:none}
-.play-button {width:38px; height:38px}
+.play-button {width:42px; height:42px; padding:0; flex:none}
+#playGlyph {width:26px; height:26px; fill:currentColor; stroke:none}
+/* 和 HTML 中播放图标相同的 M Q L Q L Q L Q Z 序列，反复按空格也能从中间帧自然倒放。 */
+.playing #playGlyph path:first-child {d:path("M5.5 6.5 Q5.5 4.5 7.5 4.5 L8.25 4.5 Q10.25 4.5 10.25 6.5 L10.25 17.5 Q10.25 19.5 8.25 19.5 L7.5 19.5 Q5.5 19.5 5.5 17.5 Z")}
+.playing #playGlyph path:last-child {d:path("M13.75 6.5 Q13.75 4.5 15.75 4.5 L16.5 4.5 Q18.5 4.5 18.5 6.5 L18.5 17.5 Q18.5 19.5 16.5 19.5 L15.75 19.5 Q13.75 19.5 13.75 17.5 Z")}
+.transport .icon-button svg {width:20px;height:20px}
 .player .control-divider {background:var(--line)}
 .player .loop-button,#desktopQuick {display:inline-flex; align-items:center; gap:6px; height:32px; color:var(--ink); background:var(--control); border:1px solid var(--strong-line); border-radius:6px; padding:0 9px; white-space:nowrap; font-size:12px}
 #desktopQuick svg {width:16px; height:16px}
@@ -177,7 +209,7 @@ dialog .outline-button{background:transparent;border-color:var(--strong-line)}.i
 .playlist-sidebar,.segmented{background:var(--sidebar);border-color:var(--line)}.library-tabs button[aria-selected=true],.playlist-item.selected,.segmented button[aria-pressed=true]{background:var(--active);color:var(--green)}
 .library-search{background:var(--control);border-color:var(--strong-line)}.library-track{border-color:var(--line)}.library-track.current-track,.library-feedback:not(.error){background:var(--active);color:var(--green)}.track-play-icon,.track-row-actions .small[aria-pressed=true]{background:var(--active);color:var(--green)}.source-badge,.playlist-heading,.playlist-note,.tag{color:var(--muted);border-color:var(--strong-line)}.track-unavailable{color:var(--warning)}
 .search-result,.playlist-choice,.dict-footnote,.setting-row,.help-copy h3,.app-update,.client-setting{border-color:var(--line)}.help-copy h3{color:var(--ink)}.search-result strong,.dict-word,.track-text strong{color:var(--ink)}#toast:empty{display:none}
-@media(max-height:760px) {
+@media(max-height:780px) {
   .sidebar {padding:12px 10px 8px}
   .brand {margin-bottom:12px}
   .source-actions {gap:4px; margin-bottom:10px; padding-bottom:8px}
@@ -190,6 +222,7 @@ dialog .outline-button{background:transparent;border-color:var(--strong-line)}.i
   .score-bar {gap:7px; padding-inline:12px}
   .score-bar h1 {font-size:18px}
   .score-bar .display-switches span {padding-inline:6px}
+  .display-switches span::after {left:11px}
   .player {column-gap:16px}
   .player .player-controls {gap:6px}
   .lyrics {padding-inline:clamp(12px,4vw,40px)}
@@ -205,7 +238,8 @@ input[type=range]::-webkit-slider-thumb{border-color:var(--panel)}
 .segmented button:not([aria-pressed=true]){color:var(--muted)}
 .danger-button{color:#381714;background:var(--danger)}.danger-button:hover{color:#381714;background:var(--danger)}
 button.primary-button:hover,.player button.play-button:hover{color:var(--on-accent);background:var(--green)}
-input::placeholder,textarea::placeholder{color:var(--quiet)}
+/* 提示文字还要叠在较亮的输入框底色上，不能沿用大号非当前歌词的弱色。 */
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 
 /* 主题色先作用于工作台；所有模态页和原生选择控件也继承同一明度。 */
 .theme-preview{border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:18px;text-align:center}
@@ -214,7 +248,6 @@ input::placeholder,textarea::placeholder{color:var(--quiet)}
 #themeContrast:not(:empty){color:var(--warning)}#themeContrast:empty{display:none}
 .primary-button,.play-button,.danger-button{color:var(--on-accent)}.danger-button,.danger-button:hover{color:var(--paper)}
 #pref-theme .setting-row .segmented{margin-left:auto}
-input::placeholder,textarea::placeholder{color:var(--quiet)}
 
 /* 不给禁用控件套用悬停或按压效果。键盘环与勾选标记不依赖亮暗主题。
    动画只用于低频的开关、面板与操作反馈，不在逐字刷新或进度条上触发。 */
@@ -225,10 +258,34 @@ input::placeholder,textarea::placeholder{color:var(--quiet)}
 #connectCloud[aria-busy=true] {background:var(--active); color:var(--muted); cursor:progress}
 .library-track button:enabled:hover,dialog .outline-button:enabled:hover {background:var(--hover); color:var(--ink)}
 @media(prefers-reduced-motion:no-preference) {
-  .score-tools button,.display-switches span,.sidebar button,.player button {transition:background-color 120ms ease-out,border-color 120ms ease-out,color 120ms ease-out}
-  #versionsFold .disclosure {transition:transform 140ms ease-out}
-  #sessionStatus:popover-open,#importPopover:popover-open,.return-to-line:not([hidden]) {animation:reveal-tool 150ms cubic-bezier(.18,.8,.25,1)}
-  @keyframes reveal-tool {from {opacity:.35; translate:0 4px} to {opacity:1; translate:0 0}}
+  :root {--settle:cubic-bezier(.19, .87, .22, 1)}
+  .score-tools button,.display-switches span,.sidebar button,.player button {transition:background-color 130ms ease-out,border-color 130ms ease-out,color 130ms ease-out}
+  .source-tabs::before,#versionsFold .disclosure,#alignment .short-lines {transition:transform 220ms var(--settle)}
+  .display-switches span::before {transition:background-color 120ms,border-color 120ms}
+  .display-switches span::after {transition:transform 170ms var(--settle),opacity 110ms}
+  #playGlyph path {transition:d 185ms cubic-bezier(.32,0,.17,1)}
+  /* 仅图形随手势移动，命中区不变。收藏与循环的反馈都从实际选中状态触发。 */
+  .transport svg,.favorite-button svg,.sidebar button svg,.track-play-icon svg {transition:transform 180ms var(--settle),color 120ms}
+  #play:enabled:hover svg,.track-play:enabled:hover svg,.favorite-button:enabled:hover svg {transform:scale(1.1)}
+  #play:enabled:active svg {transform:scale(.88)}
+  #previousLine:enabled:hover svg {transform:translateX(-2px)}
+  #nextLine:enabled:hover svg {transform:translateX(2px)}
+  .sidebar .nav-item:hover svg {transform:scale(1.1);color:var(--green)}
+  #supportButton:hover svg {color:inherit;transform:rotate(-10deg)}
+  #lineLoop[aria-pressed=true] svg {animation:turn-loop 325ms var(--settle)}
+  #favoriteCurrent[aria-pressed=true] svg {animation:heart-beat 310ms ease-out}
+  @keyframes turn-loop {from {transform:rotate(-180deg)}}
+  @keyframes heart-beat {35% {transform:scale(1.26)} 70% {transform:scale(.96)}}
+  #sessionStatus:popover-open,#importPopover:popover-open,#playerVolumePanel:popover-open,
+  #lineMenu:popover-open,#noteTip:popover-open,.return-to-line:not([hidden]),#toast:not([hidden]),
+  #versionsGroup:not([hidden]) {animation:reveal-tool 165ms var(--settle)}
+  @keyframes reveal-tool {from {opacity:.45; translate:0 4px} to {opacity:1; translate:0 0}}
+  .dictionary-panel:not([hidden]) {animation:open-lookup 190ms var(--settle)}
+  @keyframes open-lookup {from {opacity:.6;transform:translateX(10px)}}
+  .token[data-clickable=true] {transition:background-color 120ms, box-shadow 120ms}
+  .lyric-line rt {transition:color 140ms}
+  .lyric-line.active::before {animation:phrase-in 310ms var(--settle)}
+  @keyframes phrase-in {from {opacity:.3; transform:scaleY(.32)} 42%{transform:scaleY(1.18)}}
 }
 
 /* 查到的词保持底线直到点选下一个词；词典列与谱面共用上下边界，正文和操作分层。 */
@@ -248,15 +305,23 @@ input::placeholder,textarea::placeholder{color:var(--quiet)}
 
 /* 标题与五项能力保持同排。窄窗口把字号和版本工具放在下一排，但不需要展开任何面板。 */
 .score-size {display:inline-flex; gap:6px; align-items:center; color:var(--muted); font-size:12px; white-space:nowrap}
-.score-size input {width:66px; cursor:pointer}
+.score-size input {cursor:pointer}
 .score-size output {min-width:2ch; font-variant-numeric:tabular-nums; color:var(--ink)}
 #versionsFold .disclosure {width:14px; height:14px; stroke-width:1.7; fill:none}
 .score-bar {column-gap:12px}
-@media(max-width:1240px){
+@media(min-width:1320px) and (max-width:1450px) {
+  .score-bar {column-gap:9px;padding-inline:18px}
+  .score-tools {gap:4px}
+  .score-tool:not(.search-tool),.import-trigger {padding-inline:7px}
+  #quickFontSize {width:76px}
+}
+@media(max-width:1319px){
   .score-bar{display:grid; grid-template-columns:auto minmax(0,1fr); row-gap:9px}
-  .score-bar .display-switches{justify-self:start}
-  .score-size{grid-row:2;grid-column:1/3;justify-self:start}
-  .score-tools{grid-row:2;grid-column:2;justify-self:end}
+  .score-bar .display-switches{grid-row:1;grid-column:2;justify-self:start}
+  .score-size{grid-row:1;grid-column:2;justify-self:end}
+  .score-tools{grid-row:2;grid-column:1/-1;width:100%}
+  #versionsFold{margin-left:-7px}
+  #openKanji{margin-left:auto}
 }
 #playerVolumePanel {position:fixed;inset:auto;margin:0;width:235px;padding:15px 16px;color:var(--ink);background:var(--panel);border:1px solid var(--strong-line);border-radius:10px;box-shadow:0 8px 32px #0004}
 #playerVolumePanel>div {display:flex;align-items:center;justify-content:space-between;font-size:14px}
@@ -276,7 +341,7 @@ input::placeholder,textarea::placeholder{color:var(--quiet)}
 .lyrics {padding-inline:clamp(12px,2.4vw,42px)}
 .lyric-line {max-width:1100px;padding-inline:clamp(76px,6.5vw,100px)}
 .edit-line {right:4px}
-.lyric-line.active:not(:hover):not(:focus-within) .edit-line {opacity:.58}
+.lyric-line.active:not(:hover):not(:focus-within) .edit-line {color:var(--muted);background:transparent;border-color:var(--line)}
 #deskSwatch rt {font-size:.5em;line-height:1}
 
 /* 不接管滑块的部件绘制：伪元素滑块在 Chromium 里不能沿用完整的原生拖动路径。

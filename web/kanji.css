@@ -1,0 +1,67 @@
+/* 读音字典只用当前主题的语义色。固定检索框，两栏独立滚动，换字时只重绘详情。 */
+#kanjiFromWord {
+  display:flex; align-items:center; gap:7px; margin-top:14px;
+  min-height:34px; padding:5px 10px; border:1px solid var(--strong-line);
+  border-radius:7px; font-size:13px; color:var(--green);
+}
+#kanjiFromWord svg,.kanji-query svg {width:18px; height:18px}
+#kanjiDialog {
+  width:min(740px,94vw); height:min(568px,88vh); max-height:none;
+  padding:0; overflow:hidden;
+}
+#kanjiDialog[open] {display:flex; flex-direction:column}
+#kanjiDialog .modal-title {gap:20px; flex:none; padding:14px 20px; margin:0}
+#kanjiTitle {margin:0; flex:none}
+.kanji-query {flex:1; position:relative; min-width:0}
+.kanji-query svg {position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--muted)}
+#kanjiSearch {width:100%; font-size:16px; border-radius:9px; padding:9px 10px 9px 39px}
+.kanji-layout {display:grid; grid-template-columns:31% 1fr; flex:1; min-height:0}
+.kanji-index {display:flex; flex-direction:column; min-height:0; background:var(--paper); border-right:1px solid var(--line)}
+.kanji-scope {display:flex; align-items:center; justify-content:space-between; gap:4px; padding:12px 16px 10px; color:var(--muted); font-size:13px}
+#kanjiFilter {width:100px; min-height:32px; border:1px solid var(--strong-line); padding:4px 6px; border-radius:7px}
+#kanjiList,#kanjiDetails {min-width:0; overflow:auto; overscroll-behavior:contain}
+#kanjiList {padding:4px 10px 10px; scrollbar-gutter:stable}
+.kanji-item,.kanji-more {width:100%; border-radius:7px; min-height:40px; margin-bottom:3px; padding:6px 10px}
+.kanji-item {display:flex; align-items:center; justify-content:space-between; gap:8px; text-align:left; font-size:17px}
+.kanji-item [lang=ja] {overflow-wrap:anywhere}
+.kanji-kind,.kanji-more {flex:none; font:400 13px/1.5 "Microsoft YaHei UI",sans-serif; color:var(--muted)}
+.kanji-item[aria-current] {color:var(--green); background:var(--active); font-weight:600; box-shadow:inset 3px 0 var(--green)}
+.kanji-item[aria-current] .kanji-kind {color:inherit}
+#kanjiDetails {padding:18px 26px 24px; overflow-wrap:anywhere}
+.kanji-head,.kanji-meaning {display:flex; align-items:center; gap:18px}
+.kanji-head {border-bottom:1px solid var(--line); padding-bottom:14px}
+.kanji-head h3 {margin:0; font:500 40px/1.3 "Yu Mincho","SimSun",serif; color:var(--ink)}
+.kanji-head .kanji-glyph {font-size:60px; line-height:1.1}
+.kanji-meta,.kanji-meaning,.kanji-message {color:var(--muted); font-size:14px; line-height:1.6}
+.kanji-meta {min-width:max-content}
+.kanji-glyph + .kanji-meta {min-width:0}
+.kanji-gloss {margin-top:2px; color:var(--ink); font-size:16px}
+.kanji-label {display:flex; align-items:baseline; flex-wrap:wrap; font-size:14px; margin:16px 0 9px; font-weight:600}
+.kanji-label span {margin-left:8px; font-size:13px; color:var(--muted); font-weight:400}
+summary.kanji-label {display:list-item; cursor:pointer; width:fit-content; color:var(--muted)}
+.kanji-buttons {display:flex; gap:7px; flex-wrap:wrap}
+.kanji-reading {
+  padding:5px 10px; min-height:34px; border:1px solid transparent; border-radius:7px;
+  background:var(--control); color:var(--ink); font:500 16px/1.45 "Yu Gothic","Microsoft YaHei UI",sans-serif;
+}
+.kanji-okuri {color:var(--muted); font-size:15px}
+.kanji-reading.hit,.kanji-reading:hover {color:var(--green); background:var(--active); border-color:var(--green)}
+.kanji-reading:active {color:var(--on-accent); background:var(--green)}
+.kanji-reading:active .kanji-okuri {color:inherit}
+.kanji-meaning {margin-top:14px}
+.kanji-meaning button {flex:none; max-width:66%}
+.kanji-footer {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:12px 20px; border-top:1px solid var(--line); font-size:12px; color:var(--muted);
+}
+.kanji-footer a {color:inherit; text-underline-offset:3px; text-decoration-color:var(--strong-line)}
+.kanji-footer a:hover {color:var(--green)}
+.kanji-footer a:focus-visible {outline:2px solid var(--green)}
+#kanjiHint {font-size:13px; color:var(--green); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.kanji-footer span:last-child {flex:none}
+@media(prefers-reduced-motion:no-preference) {
+  .kanji-reading,.kanji-item {transition:background-color 110ms ease,color 110ms ease,border-color 110ms ease}
+}
+@media(prefers-reduced-motion:reduce) {
+  #kanjiDialog button {transition:none}
+}

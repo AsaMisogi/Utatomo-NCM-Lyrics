@@ -55,14 +55,47 @@
   $('cantoneseToggle').click(); setDictionary(true);
   check('开启粤拼显示离线结果，英文混行仍显示 IPA', lyricRows[0].querySelector('rt').textContent==='ngo5' && state.lines[2].cantoneseTokens.some(token=>token.language==='en' && !!token.reading));
   lyricRows[0].querySelector('.token').click(); $('correctButton').click();
+  await until('查词入口打开逐词编辑器并保留粤拼', ()=>$('segmentDialog').open && $('correctReading').value==='ngo5');
   const keptRow=lyricRows[0]; state.resumeFollowAt=Infinity; state.scrollTarget=null;
   $('correctReading').value='ngo4'; $('saveReading').click();
-  await until('粤拼修正经后台原子保存回到词典', ()=>!$('correctDialog').open && lyricRows[0].querySelector('rt').textContent==='ngo4');
+  await until('粤拼修正经后台原子保存回到词典', ()=>!$('segmentDialog').open && lyricRows[0].querySelector('rt').textContent==='ngo4');
   check('真实修正保留行对象、浏览暂停和播放', lyricRows[0]===keptRow && state.resumeFollowAt===Infinity && state.playing);
-  $('correctButton').click(); $('correctReading').value=''; $('saveReading').click();
-  await until('留空真实恢复自动粤拼', ()=>!$('correctDialog').open && lyricRows[0].querySelector('rt').textContent==='ngo5');
+  $('correctButton').click();
+  await until('同一词可继续修改', ()=>$('segmentDialog').open && $('correctReading').value==='ngo4');
+  $('correctReading').value=''; $('saveReading').click();
+  await until('留空真实恢复自动粤拼', ()=>!$('segmentDialog').open && lyricRows[0].querySelector('rt').textContent==='ngo5');
   $('toast').hidden=true;
   await capture('cantonese');
+  // 在同一份中英混排歌词上改词界，核对词典和 DOM 均命中新词，歌词行与原始音轨分离。
+  lyricRows[2].querySelector('.edit-line').click();
+  await until('行尾编辑默认逐词，定位所选行', ()=>$('segmentDialog').open && !$('lineWordFields').hidden && $('wordText').value==='Hello');
+  $('wordText').setSelectionRange(2,2); $('splitWord').click();
+  check('可直接拆分英语原词', $('wordText').value==='He');
+  $('mergeWord').click(); $('wordText').setSelectionRange(4,4); $('splitWord').click();
+  $('correctReading').value='hɛl'; $('wordList').children[1].click();
+  $('cutWord').click(); $('correctReading').value='oʊ';
+  $('removeWord').click(); $('undoWord').click(); $('saveReading').click();
+  await until('重分词、手动注音与换气共同保存', ()=>!$('segmentDialog').open && state.lines[2].breaks?.[0]===4);
+  const edited=state.lines[2].cantoneseTokens;
+  check('正文、词界、两词的音标和换气互不干扰', state.lines[2].text==='Hello 我愛音樂' &&
+    edited[0].text==='Hell' && edited[1].text==='o' && edited[0].reading==='hɛl' && edited[1].reading==='oʊ' &&
+    lyricRows[2].querySelectorAll('.breath').length===1);
+  lyricRows[2].querySelectorAll('.token')[1].click();
+  check('查词选中拆出的第二个词', state.token?.text==='o' && state.token.tokenStart===4);
+  $('correctButton').click();
+  await until('查词入口定位新词后继续改词', ()=>$('segmentDialog').open && $('wordText').value==='o');
+  $('removeWord').click(); $('saveReading').click();
+  await until('删减部分文字不影响邻词的注音', ()=>!$('segmentDialog').open && state.lines[2].text==='Hell 我愛音樂' &&
+    state.lines[2].cantoneseTokens[0].reading==='hɛl' && state.lines[2].cantoneseTokens[1].tokenStart===4);
+  openLineEditor(1);
+  await until('切换整句模式前保持逐词默认', ()=>$('segmentDialog').open && !$('lineWordFields').hidden);
+  $('lineTextTab').click(); $('segmentKana').value='jat1 hei2/hon3 tin1 hung1'; $('saveReading').click();
+  await until('整句读音仍能独立保存', ()=>!$('segmentDialog').open && !!lyricRows[1].querySelector('.segment-strip'));
+  openLineEditor(1);
+  await until('同一句可用逐词模式加换气', ()=>$('segmentDialog').open);
+  $('wordList').children[1].click(); $('cutWord').click(); $('saveReading').click();
+  await until('只改换气保留旧整句唱法', ()=>!$('segmentDialog').open && state.lines[1].breaks?.[0]===1 &&
+    state.lines[1].segments.kana==='jat1 hei2/hon3 tin1 hung1');
   // 从实际 SQLite 验证红心只管理最爱，取消不丢歌单或曲库成员。
   $('favoriteCurrent').click();
   await until('当前歌红心经事务加入最爱', ()=>libraryUI.current?.favorite===true);

@@ -1,9 +1,14 @@
 """校验时间轴投影、练唱稿恢复与客户端采样。无需打开真实播放器。"""
 
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 from utatomo.karaoke import DesktopClock, sung_ranges
-from utatomo.line_edits import apply_text, note_tags
+from utatomo.language import Annotator
+from utatomo.line_edits import annotate_edit, apply_text, edit_fields, note_tags
+from utatomo.ruby_ink import lyric_cells
 
 
 class PracticeTests(unittest.TestCase):
@@ -74,3 +79,87 @@ class PracticeTests(unittest.TestCase):
         self.assertEqual(
             sung_ranges({"start": None, "text": "自由阅读"}, 1500, 5000), []
         )
+
+
+class WordEditTests(unittest.TestCase):
+    """真实词典 + 练唱稿的完整投影，不依赖当前用户曲库、网络和系统播放器。"""
+
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        cls.annotator = Annotator(Path(temp.name))
+
+    def source(self, text):
+        line = dict(text=text, start=0, end=3000, timing="word", translation="原译文",
+                    words=[dict(text=c, start=i*200, end=i*200+150) for i, c in enumerate(text)])
+        return self.annotator.enrich([line], "test")[0]
+
+    def edit(self, line, **value):
+        fields = edit_fields(line, value)
+        return annotate_edit(self.annotator, apply_text(line, fields), "test")
+
+    def test_resegment_edit_reload_and_restore(self):
+        line = self.source("知ってるよ")
+        parts = [dict(text="知って", reading="しって"), dict(text="るよ", roman="ruyo")]
+        result = self.edit(line, parts=parts, cuts=[3], notes=["换气"])
+        self.assertEqual(lyric_cells(result, True)[0], [("知って", "shitte"), ("/", ""), ("るよ", "ruyo")])
+        self.assertEqual(result["tokens"][0]["rubyParts"], [{"text":"知って", "reading":"しって"}])
+        self.assertEqual(result["words"], line["words"])
+        self.assertEqual(result["segments"]["original"], "知って/るよ")
+        self.assertNotIn("tokens", result["segments"])
+        # 重开后再次改第二个词，第一词的边界与手写唱法仍属于它。
+        saved = json.loads(json.dumps(result["segments"]))
+        reloaded = self.edit(self.source(line["text"]), **saved)
+        self.assertEqual(result, reloaded)
+        saved["parts"][1].update(reading="るよ", roman="RU YO")
+        changed = self.edit(reloaded, **saved)
+        self.assertEqual([t["tokenStart"] for t in changed["tokens"]], [0, 3])
+        self.assertEqual([t["romaji"] for t in changed["tokens"]], ["shitte", "RU YO"])
+        restored = self.edit(changed)
+        self.assertEqual(restored["segments"]["notes"], ["换气"])
+        self.assertEqual(restored["tokens"], line["tokens"])
+        self.assertNotIn("editSource", restored)
+
+    def test_legacy_reading_follows_original_word_and_can_be_reset(self):
+        text = "君の光"
+        key = self.source(text)["tokens"][-1]["lineKey"]
+        self.annotator.correct("光", "あかり", "test", key, 2)
+        line = self.source(text)
+        parts = [dict(text="光", origin=len(line["tokens"])-1)]
+        clipped = self.edit(line, parts=parts)
+        self.assertNotIn("cantoneseTokens", clipped)  # 只剩汉字仍用日语
+        self.assertEqual(clipped["tokens"][0]["reading"], "あかり")
+        self.assertEqual(clipped["tokens"][0]["tokenStart"], 0)
+        self.assertEqual((clipped["words"], clipped["timing"]), ([], "line"))
+        parts[0]["reading"] = ""
+        reset = self.edit(clipped, parts=parts)
+        self.assertEqual(reset["tokens"][0]["reading"], "ひかり")
+        self.assertEqual(self.edit(reset)["words"], line["words"])
+
+    def test_notes_and_traditional_readings_preserve_word_structure(self):
+        line = self.source("晴れた日")
+        grouped = self.edit(line, parts=[dict(text="晴れた", reading="はれた"), dict(text="日")])
+        whole = self.edit(grouped, **dict(grouped["segments"], cuts=[3], kana="はれた/ひ"))
+        self.assertEqual([t["text"] for t in whole["tokens"]], ["晴れた", "日"])
+        noted = self.edit(whole, **dict(whole["segments"], notes=["弱起"]))
+        self.assertEqual(noted["tokens"], grouped["tokens"])
+        self.assertEqual(noted["segments"]["kana"], "はれた/ひ")
+        self.assertEqual(noted["breaks"], [3])
+
+    def test_literal_slash_and_supplementary_characters_are_not_delimiters(self):
+        line = self.source("𠮷/A")
+        edited = self.edit(line, parts=[dict(text="𠮷/"),dict(text="A")], cuts=[2])
+        self.assertEqual(edited["text"], "𠮷/A")
+        self.assertEqual(edited["tokens"][1]["tokenStart"], 2)
+        self.assertEqual(edited["words"], line["words"])
+        self.assertEqual(self.edit(edited, **edited["segments"])["breaks"], [2])
+
+    def test_reject_invalid_tones_and_duplicate_or_outside_cuts(self):
+        line = self.source("我唱")
+        for fields in (dict(readingSystem="jyutping", parts=[dict(text="我", reading="ngoh")]),
+                       dict(parts=[dict(text="我唱")], cuts=[1, 1]),
+                       dict(parts=[dict(text="我唱")], cuts=[2]),
+                       dict(parts=[dict(text="")])):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                edit_fields(line, fields)

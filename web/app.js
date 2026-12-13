@@ -31,7 +31,6 @@ const state = {
   romaji: false,
   cantonese: false,
   lyricFont: "",
-  correctionToken: null,
   token: null,
   loop: null,
   a: null,
@@ -145,7 +144,8 @@ function renderPlaybackControls() {
   const signature=[state.playing,state.duration,state.canSeek,state.canRate,state.rate,data.canPlay].join("|");
   if(signature===controlSignature)return;
   controlSignature=signature;
-  setText($("playGlyph"), state.playing ? "Ⅱ" : "▶");
+  // 动画只响应真实播放回执；网络延迟、外部暂停、快捷键和点击共用一个状态。
+  $("play").classList.toggle("playing", state.playing);
   $("play").setAttribute("aria-label", state.playing ? "暂停" : "播放");
   $("seek").disabled = !state.canSeek;
   $("seek").max = Math.max(1, state.duration);
@@ -306,38 +306,12 @@ function refreshCantonese() {
   activeTokens = Array.from(lyricRows[state.active]?.querySelectorAll(".token-base") || []);
   updateHighlight(estimatedPosition()); followCurrent(); savePreferences();
 }
-function patchReadings(data) {
-  // 修正只更新有变化的词，保留行对象、滚动位置、循环及手动浏览状态。
-  if (data.lines.length !== state.lines.length || data.lines.some((line, i) =>
-    line.text !== state.lines[i].text || line.start !== state.lines[i].start)) return;
-  state.lines = data.lines;
-  data.lines.forEach((line, i) => {
-    const tokens = displayTokens(line);
-    lyricRows[i]?.querySelectorAll(".token").forEach((span, index) => {
-      const token = tokens[index];
-      if (!token) return;
-      if (token.reading !== span.lyricToken.reading || token.romaji !== span.lyricToken.romaji) {
-        span.lyricToken = token; renderTokenReading(span, token);
-        span.title = token.reading ? `${token.reading} · ${token.source}` : "";
-      } else span.lyricToken = token;
-    });
-  });
-  const saved = data.token;
-  state.token = data.lines.flatMap(line => displayTokens(line)).find(token => token.scope === saved.scope &&
-    token.lineKey === saved.lineKey && token.tokenStart === saved.tokenStart && token.text === saved.text &&
-    (token.readingSystem || "default") === (saved.readingSystem || "default")) || null;
-  if (state.token) showWord(state.token);
-  activeTokens = Array.from(lyricRows[state.active]?.querySelectorAll(".token-base") || []);
-  $("correctDialog").close();
-  $("saveReading").disabled = false; $("saveReading").textContent = "保存注音";
-  toast("注音已保存。");
-}
 function renderTokenReading(span, token) {
   // 罗马音按整个词的最终读音展示：不在假名锚点处拆开促音、拗音等组合。
   // 默认模式仍沿用原有汉字分段 ruby；英语继续展示原来的 IPA。
-  const romanized = state.romaji && token.language === "ja" && !!token.romaji;
+  const romanized = state.romaji && token.language === "ja" && typeof token.romaji === "string";
   const parts = romanized ? [{text: token.text, reading: token.romaji}] : (token.rubyParts || [token]);
-  span.classList.toggle("has-reading", !!token.reading || romanized);
+  span.classList.toggle("has-reading", romanized ? !!token.romaji : !!token.reading);
   span.replaceChildren();
   let partStart = Number(span.dataset.start);
   for (const part of parts) {
@@ -472,7 +446,25 @@ function scheduleFrame(){
     frameTicket=-setTimeout(()=>frame(performance.now()),ahead);
   else request();
 }
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)scheduleFrame();});
+// 装饰用原生 WebP 播放，绝不接入歌词的高频绘制循环。静态图与动图同尺寸、
+// 同首帧；进托盘、系统减少动态效果或打开弹窗时，移走动画资源而非只遮住。
+function syncCompanion() {
+  const mode = $("companionMode").value, img = $("asako");
+  img.parentElement.hidden = mode === "off";
+  if (mode === "off") {
+    img.removeAttribute("src");
+    return;
+  }
+  const moving = mode === "auto" && !reducedMotion.matches && !modalOpen && !document.hidden;
+  const source = moving ? "asako.webp" : "asako-still.webp";
+  if (img.getAttribute("src") !== source) img.src = source;
+}
+$("companionMode").onchange = () => {syncCompanion(); savePreferences();};
+reducedMotion.addEventListener("change", syncCompanion);
+document.addEventListener("visibilitychange",()=>{
+  syncCompanion();
+  if(!document.hidden)scheduleFrame();
+});
 function frame(now) {
   frameTicket=0;
   // 部分 Qt 后端在持续绘制时给出远多于屏幕刷新率的 rAF。按实际屏幕限绘，
@@ -609,6 +601,7 @@ new MutationObserver(() => {
   const open = !!document.querySelector("dialog[open]");
   if (open === modalOpen) return;
   modalOpen = open;
+  syncCompanion();
   if (!open) {
     scheduleFrame();renderPlaybackControls();
     if (lastCloud && state.mode === "cloud") renderCloudStatus(lastCloud);
@@ -616,7 +609,7 @@ new MutationObserver(() => {
   }
 }).observe(document.body, {subtree: true, attributes: true, attributeFilter: ["open"]});
 function onEvent(kind, data) {
-  if (["lyrics","segmentsSaved","readingCorrected"].includes(kind) && Number.isInteger(data.generation))
+  if (["lyrics","segmentsSaved"].includes(kind) && Number.isInteger(data.generation))
     state.scoreGeneration = data.generation;
   if (typeof lyricExportEvent === "function" && lyricExportEvent(kind, data)) return;
   if (typeof practiceEvent === "function" && practiceEvent(kind,data)) return;
@@ -638,10 +631,6 @@ function onEvent(kind, data) {
   } else if (kind === "lyricFonts") setLyricFonts(data.families || []);
   else if (kind.startsWith("library") || kind === "playlistCreated") {
     if (typeof libraryEvents === "function") libraryEvents(kind, data);
-  } else if (kind === "readingCorrected") patchReadings(data);
-  else if (kind === "correctError") {
-    $("correctError").textContent = data.message; $("correctError").hidden = false;
-    $("saveReading").disabled = false; $("saveReading").textContent = "保存注音";
   } else if (kind === "mode") setMode(data.mode);
   else if (kind === "appVersion") {
     $("appVersion").textContent = `v${data.version}`;
@@ -724,7 +713,6 @@ function onEvent(kind, data) {
     state.token = null;
     $("dictEmpty").hidden = false;
     $("dictContent").hidden = true;
-    $("correctDialog").close();
     state.lines = data.lines;
     $("exportOpen").disabled = !data.lines.length;
     $("practiceButton").disabled = !data.lines.length;
@@ -780,6 +768,8 @@ function onEvent(kind, data) {
     $("dictContent").hidden = true;
     $("searchDialog").close();
     updatePlayback({});
+  } else if (kind === "kanaCopied") {
+    if ($("kanjiDialog").open) $("kanjiHint").textContent = "已复制 " + data.kana;
   } else if (kind === "dictionary") {
     if (!state.token || data.token.text !== state.token.text || data.token.lemma !== state.token.lemma ||
       data.token.scope !== state.token.scope || data.token.lineKey !== state.token.lineKey ||
@@ -849,6 +839,7 @@ function savePreferences() {
         lyricFont: state.lyricFont,
         notePosition: $("notePosition").value,
         compactNotes: $("compactNotes").checked,
+        companion: $("companionMode").value,
         follow: state.follow,
         followMode: state.followMode,
         playOnLyricSeek: state.playOnLyricSeek,
@@ -1034,7 +1025,7 @@ for (const key of ["playOnLyricSeek", "resumeAfterBrowse"]) $(key).onchange = ()
 };
 function showCover(source) {
   $("albumCover").src = source || "../assets/sleeve.svg";
-  $("albumCover").alt = source ? "当前歌曲封面" : "日光与山峦的原创默认封面";
+  $("albumCover").alt = source ? "当前歌曲封面" : "默认唱片封面";
 
 }
 $("albumCover").onerror = () => showCover("");
@@ -1121,37 +1112,10 @@ $("volume").oninput = () => {
   action("volume", Number($("volume").value) / 100);
 };
 $("correctButton").onclick = () => {
-  if (!state.token) return;
-  state.correctionToken = {...state.token};
-  $("correctError").hidden = true;
-  $("saveReading").disabled = false; $("saveReading").textContent = "保存注音";
-  $("correctTitle").textContent = state.token.language === "zh" ? "修正粤拼" : "修正注音";
-  $("correctReading").placeholder = state.token.language === "zh" ? "例如 ngo5；留空恢复自动读音" : "输入平假名或 IPA，留空恢复自动注音";
-  $("correctWord").textContent = "词汇：" + state.token.text;
-  $("correctReading").value = state.token.reading;
-  $("readingCandidates").replaceChildren();
-  const readings = new Set();
-  for (const candidate of state.token.readingCandidates || []) {
-    if (readings.has(candidate.reading)) continue;
-    readings.add(candidate.reading);
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = `${candidate.reading} · ${candidate.source}`;
-    button.onclick = () => { $("correctReading").value = candidate.reading; };
-    $("readingCandidates").append(button);
-  }
-  $("correctDialog").showModal();
-};
-$("correctForm").onsubmit = (e) => {
-  e.preventDefault();
-  if (!state.correctionToken || $("saveReading").disabled) return;
-  $("saveReading").disabled = true; $("saveReading").textContent = "正在保存…";
-  $("correctError").hidden = true;
-  action("correct", {
-    ...state.correctionToken,
-    reading: $("correctReading").value,
-    readingSystem: state.correctionToken.readingSystem || "default",
-  });
+  if (!state.token || !state.lines[state.tokenLine]) return;
+  const index = displayTokens(state.lines[state.tokenLine]).findIndex(t =>
+    t.tokenStart === state.token.tokenStart && t.text === state.token.text);
+  if (index >= 0) openLineEditor(state.tokenLine, "words", index);
 };
 $("dictionaryWeb").onclick = () =>
   action("dictionaryWeb", state.token?.lemma || state.token?.text || "");
@@ -1206,6 +1170,7 @@ try {
   const p = JSON.parse(localStorage.getItem("utatomo-display") || "{}");
   $("notePosition").value = p.notePosition === "above" ? "above" : "below";
   $("compactNotes").checked = p.compactNotes === true;
+  $("companionMode").value = ["off", "still"].includes(p.companion) ? p.companion : "auto";
   Theme.restore(p.theme);
   if (p.ruby !== undefined) $("rubyToggle").checked = p.ruby;
   // 旧配置缺少此字段时维持默认关闭，先读完全部偏好再持久化。
@@ -1229,6 +1194,7 @@ try {
   setDictionary(!!p.dict);
   display();
 } catch {}
+syncCompanion();
 if (typeof qt !== "undefined" && typeof QWebChannel !== "undefined") {
   new QWebChannel(qt.webChannelTransport, (channel) => {
     window.backend = channel.objects.backend;

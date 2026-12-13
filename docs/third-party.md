@@ -22,6 +22,10 @@
 
 项目源码采用 GPLv3，见根目录 `LICENSE`。Windows 便携包的 `THIRD-PARTY-LICENSES/` 包含依赖许可原文与版本清单。Qt 使用独立动态库，位于 `_internal/`，未修改其实现。源码与构建脚本在 [项目仓库](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics) 提供；第三方组件仍按各自许可分发。
 
+## 离线日语字典
+
+字音取自 [KANJIDIC2](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project)，常用词、多读词和英文简义取自 [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project)。© James William Breen 与 Electronic Dictionary Research and Development Group (EDRDG)。按 [EDRDG 许可](https://www.edrdg.org/edrdg/licence.html)摘编、转写、排序，字典数据沿用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。许可与原始格式文档随包位于 `THIRD-PARTY-LICENSES/additional/EDRDG/`；维护与更新步骤见 `docs/日语字典.md`。
+
 ## 资源服务
 
 - 网易云公开搜索、歌词、公开音频播放接口：`music.163.com`。歌曲和歌词版权归各自权利人。
@@ -36,6 +40,7 @@
 ## 原创资产
 
 - `assets/design-mockup.png`：按本项目需求，通过内置 imagegen 工具生成的界面设计稿。
-- `assets/icon.svg`、`assets/landscape.svg`：为本项目绘制的矢量图标和默认封面。`assets/icon.ico` 由图标 SVG 渲染生成。
+- `assets/icon.svg`、`assets/sleeve.svg`、`assets/landscape.svg`：为本项目绘制的矢量图标与封面。`assets/icon.ico` 由图标 SVG 渲染生成。
+- `web/asako.webp` 与 `web/asako-still.webp`：作者提供的原创角色 Asako 唱歌动画及首帧。保留透明背景，将 500 × 500 的 GIF 转为 208 × 208 的循环 WebP（40 帧，1.2 秒），静态与动态显示使用相同取景。
 - `samples/practice.lrc`、`practice.zh.lrc`：原创演示句子。
 - `samples/practice.wav`：`scripts/create_sample.py` 合成的原创提示音轨，没有使用第三方歌曲录音。
