@@ -90,10 +90,11 @@ function openLineMenu(row,x,y){
   hideNoteTip();menuRow=row;
   $("lineMenuTitle").textContent="第 "+(index+1)+" 句 · "+(line.text || "间奏");
   const timed=line.start!==null && state.canSeek;
-  for(const key of ["play","loop"])lineMenu.querySelector('[data-line-action="'+key+'"]').hidden=!timed;
+  lineMenu.querySelector('[data-line-action="play"]').hidden=!timed || !state.canPlay;
+  lineMenu.querySelector('[data-line-action="loop"]').hidden=!timed;
   lineMenu.querySelector('[data-line-action="copy"]').disabled=!line.text;
   lineMenu.showPopover();placePanel(lineMenu,x,y);
-  lineMenu.querySelector("button").focus({preventScroll:true});
+  lineMenu.querySelector("button:not([hidden]):not(:disabled)")?.focus({preventScroll:true});
 }
 $("lyrics").addEventListener("contextmenu",e=>{
   const row=e.target.closest(".lyric-line");if(!row)return;
@@ -114,8 +115,9 @@ lineMenu.onclick=e=>{
   lineMenu.hidePopover();menuRow.focus({preventScroll:true});
   if(key==="edit" || key==="notes")openLineEditor(index,key==="notes"?"notes":"words");
   if(key==="copy")action("copyLyric",{index,generation:state.scoreGeneration});
-  if(key==="play")action("seekAndPlay",Math.max(0,Math.min(state.duration,line.start+state.offset)));
-  if(key==="loop")action("loop",[Math.max(0,line.start+state.offset),Math.min(state.duration,lineEnd(index)+state.offset)]);
+  if(!state.canSeek || line.start===null)return;
+  if(key==="play" && state.canPlay)action("seekAndPlay",Math.max(0,Math.min(state.duration,line.start+state.offset)));
+  if(key==="loop")requestLoop(line.start+state.offset,lineEnd(index)+state.offset);
 };
 lineMenu.onkeydown=e=>{
   if(["Escape","Tab"].includes(e.key)){
@@ -123,6 +125,7 @@ lineMenu.onkeydown=e=>{
   }
   const items=[...lineMenu.querySelectorAll("button:not([hidden]):not(:disabled)")];
   const i=items.indexOf(document.activeElement),n=items.length;
+  if(!n)return;
   const next={ArrowDown:(i+1)%n,ArrowUp:(i+n-1)%n,Home:0,End:n-1}[e.key];
   if(next!==undefined){e.preventDefault();items[next].focus();}
 };

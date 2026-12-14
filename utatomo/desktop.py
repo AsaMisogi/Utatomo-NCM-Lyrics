@@ -210,9 +210,11 @@ class Overlay(QWidget):
             outer.addWidget(label)
         outer.setSpacing(0)
         outer.setContentsMargins(10, 0, 10, 12)
-        screen = QApplication.primaryScreen().availableGeometry()
-        self.setFixedWidth(min(desktop.opts["width"], screen.width()))
-        self.move(screen.center().x() - self.width() // 2, screen.bottom() - 200)
+        primary = QApplication.primaryScreen()
+        if primary:
+            screen = primary.availableGeometry()
+            self.setFixedWidth(min(desktop.opts["width"], screen.width()))
+            self.move(screen.center().x() - self.width() // 2, screen.bottom() - 200)
         point = desktop.opts.get("position")
         if (
             isinstance(point, list)
@@ -479,7 +481,7 @@ def desktop_line(lines, index, options):
 class Desktop:
     def __init__(self, bridge, path, testing=False):
         self.bridge, self.path = bridge, path
-        self.opts = {**DEFAULT, **read_map(path)}
+        self.opts = {**DEFAULT, **read_map(path, recover=True)}
         self.overlay = Overlay(self)
         self.last = None
         self.lines = None
@@ -517,6 +519,13 @@ class Desktop:
         if not testing:
             self.tray.show()
         self.apply()
+
+    def close(self):
+        self.animation.stop()
+        self.overlay.hover_timer.stop()
+        self.overlay.unlock.hide()
+        self.overlay.hide()
+        self.tray.hide()
 
     def refresh_tray(self):
         self.visibility_action.setText(
@@ -570,7 +579,8 @@ class Desktop:
         o = self.opts
         w = self.overlay
         screen = QApplication.screenAt(w.pos()) or QApplication.primaryScreen()
-        w.setFixedWidth(min(o["width"], screen.availableGeometry().width()))
+        if screen:
+            w.setFixedWidth(min(o["width"], screen.availableGeometry().width()))
         # 一次更新窗口标志；Qt 重建窗口时暂时隐藏，保留原屏位置与不抢焦点属性。
         flags = w.windowFlags()
         for flag, enabled in ((Qt.WindowTransparentForInput, o["pinned"]), (Qt.WindowStaysOnTopHint, o["topmost"])):
@@ -633,7 +643,8 @@ class Desktop:
         o = self.opts
         screen = self.overlay.screen()
         if playing and self.starts and self.starts[0] is not None and o["original"]:
-            interval = max(1, round(1000 / max(1, screen.refreshRate() or 60)))
+            hz = screen.refreshRate() if screen else 60
+            interval = max(1, round(1000 / max(1, hz or 60)))
             if not self.animation.isActive() or interval != self.animation.interval():
                 self.animation.start(interval)
         elif self.animation.isActive():

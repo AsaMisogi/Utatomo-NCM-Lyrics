@@ -113,6 +113,11 @@
   $('lyricFont').value='Microsoft YaHei'; $('lyricFont').dispatchEvent(new Event('change'));
   check('真实本机字体选择即时应用歌词', getComputedStyle(lyricRows[0].querySelector('.lyric-original')).fontFamily.startsWith('"Microsoft YaHei"'));
   // 将完整报告保存在 sessionStorage，重载走正式初始化路径检查显示偏好。
+  $('nudgeStep').value='custom'; $('nudgeStep').dispatchEvent(new Event('change'));
+  $('nudgeCustom').value='0.123'; $('nudgeCustom').dispatchEvent(new Event('change'));
+  onEvent('displayInfo',{refreshRate:144,renderMode:'auto',effectiveRenderMode:'compat',renderSource:'autoFallback',crashNotice:{message:'异常退出',autoFallback:true}});
+  $('dismissCrash').click();
+  window.addEventListener('pagehide',()=>sessionStorage.setItem('feature-errors',JSON.stringify(window.__errors)));
   window.__featureBeforeReload=checks;
   sessionStorage.setItem('feature-checks',JSON.stringify(checks));
   // 用旧版真实字段形状做一次升级：已收起显示区的老用户仍需看见五个开关。

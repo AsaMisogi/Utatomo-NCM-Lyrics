@@ -1,10 +1,13 @@
 """便携资料：在线快照、校验、下次启动恢复。备份内的路径不能指定写入位置。"""
 
 import json
+import logging
 import re
 import shutil
 import sqlite3
 import tempfile
+import threading
+import time
 import zipfile
 from contextlib import closing
 from pathlib import Path
@@ -20,19 +23,63 @@ FILES = (
 DB = "library.sqlite3"
 
 
-def read_map(path):
-    if not path.exists():
+def read_map(path, *, recover=False):
+    """日常偏好可留档重建；备份、恢复默认严格。读不到不代表文件坏了。"""
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(value, dict):
+            raise ValueError(f"{path.name} 应为 JSON 对象。")
+        return value
+    except FileNotFoundError:
         return {}
-    value = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(value, dict):
-        raise ValueError(f"{path.name} 应为 JSON 对象。")
-    return value
+    except (ValueError, RecursionError):
+        if not recover:
+            raise
+        stamp = time.time_ns()
+        for seq in range(100):
+            suffix = f"{stamp}" if not seq else f"{stamp}-{seq}"
+            archive = path.with_name(f"{path.name}.corrupt-{suffix}")
+            try:
+                path.rename(archive)  # 留档本身失败时让调用方处理，绝不返回空值覆盖原件。
+                break
+            except FileExistsError:
+                if seq == 99:
+                    raise
+        logging.getLogger(__name__).warning("配置损坏，已保留原件：%s", archive.name)
+        return {}
 
 
 def write_map(path, value):
-    temp = path.with_suffix(".tmp")
-    temp.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
-    temp.replace(path)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        temp = Path(stream.name)
+    try:
+        temp.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+_settings_lock = threading.Lock()
+
+
+def update_settings(path, *, defaults=None, **changes):
+    """实例锁保护进程间写入；同一进程内也要把「重读、合并、替换」作为一个操作。"""
+    with _settings_lock:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        values = {**(defaults or {}), **read_map(path, recover=True), **changes}
+        write_map(path, values)
+        return values
+
+
+def probe_writable(directory):
+    """实际走一遍偏好保存需要的创建、写、同目录替换和清理，兼顾 UAC / ACL。"""
+    directory.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=directory, delete=False) as stream:
+        target = Path(stream.name)
+    try:
+        write_map(target, {"probe": True})
+    finally:
+        target.unlink(missing_ok=True)
 
 
 def export_backup(path, data, db, display):
@@ -113,6 +160,12 @@ def apply_pending(data):
     root = data / "pending-restore"
     if not root.exists():
         return
+    # 暂存后到重启前也可能损坏，先完整解析再动正式资料。
+    display = read_map(root / "manifest.json")["display"]
+    for name in FILES:
+        read_map(root / name)
+    for path in (root / "cache").glob("*.json"):
+        json.loads(path.read_text(encoding="utf-8"))
     for name in (
         *FILES,
         DB,
@@ -126,7 +179,5 @@ def apply_pending(data):
             temp.replace(dest)
         else:
             dest.unlink(missing_ok=True)
-    write_map(
-        data / "restored-display.json", read_map(root / "manifest.json")["display"]
-    )
+    write_map(data / "restored-display.json", display)
     shutil.rmtree(root)

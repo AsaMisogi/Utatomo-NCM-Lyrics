@@ -91,7 +91,7 @@ const wordEditor = (() => {
       seen.add(item.reading);
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = item.reading + " · " + item.source;
+      button.textContent = [item.reading, item.romaji, item.source].filter(Boolean).join(" · ");
       button.onclick = () => fillReading(item.reading);
       candidates.append(button);
     }

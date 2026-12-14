@@ -113,6 +113,7 @@ def main():
             js("""setDictionary(true);lyricRows[1].querySelector('.token').click();$('correctButton').click()""")
             wait(lambda: js("$('segmentDialog').open && $('segmentLine').value==='1'"))
             assert js("!$('lineWordFields').hidden && $('correctReading').value==='あらた'")
+            assert js("document.activeElement===$('correctReading') && $('correctReading').selectionStart===0 && $('correctReading').selectionEnd===3")
             js("""$('lineNotesTab').click();document.querySelector('#noteDraft button').click();$('noteInput').value='轻唱';$('segmentForm').requestSubmit()""")
             wait(lambda: js("!$('segmentDialog').open && state.lines[1].segments.notes.join(',')==='尾音轻收,轻唱'"))
             js("openLineEditor(5)")
@@ -143,11 +144,16 @@ def main():
             picker.return_value = ("", "")
             js("$('exportSave').click()")
             wait(lambda: picker.called and js("!$('exportSave').disabled && $('exportDialog').open"))
+            assert Path(picker.call_args.args[2]).parent == ROOT / "samples"
             picker.return_value = (str(output / "lyric-export-sample.png"), "")
             js("$('exportSave').click()")
             wait(lambda: js("!$('exportDialog').open"))
             js("$('exportOpen').click()")
             wait(lambda: js("$('exportDialog').open"))
+            assert Path(js("$('exportDir').textContent")) == output
+            js("$('resetExportDir').click()")
+            wait(lambda: js("$('resetExportDir').hidden"))
+            assert Path(js("$('exportDir').textContent")) == ROOT / "samples"
             js("""$('exportFormat').value='json'; $('exportReading').value='both'; $('exportExcerpt').click();
                   $('exportFirst').value='2'; $('exportLast').value='3';$('exportNotes').click()""")
             # 模拟播放源换歌；导出仍取打开窗口时的版本。
@@ -170,8 +176,10 @@ def main():
             wait(lambda: js("state.lines[3]?.tokens?.[0]?.text==='明日'"))
             before = bridge.lines[3]["tokens"][0]["reading"]
             expected = "あした" if before != "あした" else "あす"
-            js("lyricRows[3].querySelector('.edit-line').click()")
+            js("""lyricRows[3].querySelector('rt').dispatchEvent(new MouseEvent('click',{altKey:true,bubbles:true}))""")
             wait(lambda: js("$('segmentDialog').open && !$('lineWordFields').hidden"))
+            assert js("""$('wordText').value==='明日' && document.activeElement===$('correctReading') &&
+                $('readingCandidates').textContent.includes(state.lines[3].tokens[0].readingCandidates[0].romaji)""")
             js("$('lookupWord').click()")
             wait(lambda: js("$('kanjiDialog').open && document.querySelector('.kanji-term')?.textContent==='明日'"))
             js(f"""[...document.querySelectorAll('.kanji-meaning button')]

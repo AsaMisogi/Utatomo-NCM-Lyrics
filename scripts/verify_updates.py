@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from utatomo import app as runtime
 from utatomo.updates import RELEASES_URL
-from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtCore import QTimer, QUrl, Qt
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -33,6 +33,8 @@ def main():
             patch.object(runtime.QDesktopServices, "openUrl", return_value=True) as browser:
         app = QApplication([])
         window = QMainWindow()
+        if "--headless" in sys.argv:
+            window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
         view = QWebEngineView(window)
         window.setCentralWidget(view)
         profile = QWebEngineProfile(view)
@@ -85,12 +87,12 @@ def main():
             bridge._work(bridge.language_pool, "annotated", lambda: bridge._enrich([
                 {"start": 0, "end": 5000, "text": "明日へ光を追いかけて", "pronunciation": "a su e hi ka ri wo o i ka ke te", "translation": "向着明天追寻光芒", "timing": "line", "words": []},
                 {"start": 5000, "end": 10000, "text": "コーヒーを飲んで sing along", "translation": "喝杯咖啡，一起唱", "timing": "line", "words": []},
-            ], "roman-demo"))
+            ], "roman-demo"), extra={"credit": ("离线示例", "", 10000)})
             QTimer.singleShot(700, romanized)
 
         def romanized():
             page.runJavaScript("$('toolsDialog').close(); $('romajiToggle').click();")
-            QTimer.singleShot(100, lambda: check("真实语言线程的特殊读音转为罗马音", "state.romaji && state.lines[0].tokens[0].reading==='あす' && state.lines[0].tokens[0].romaji==='asu' && lyricRows[0].querySelector('rt').textContent==='asu'", reload_preferences))
+            QTimer.singleShot(100, lambda: check("真实语言线程的特殊读音转为罗马音", "state.romaji && state.lines[0].tokens[0].reading==='あす' && state.lines[0].tokens[0].romaji==='asu' && lyricRows[0].querySelector('rt').textContent==='あす' && lyricRows[0].querySelector('.token-romaji').textContent==='asu'", reload_preferences))
 
         def reload_preferences():
             view.grab().save(str(output / "romaji-display.png"))
@@ -100,7 +102,7 @@ def main():
             view.reload()
 
         def after_reload():
-            check("重载保留罗马音偏好且新歌词仍按偏好显示", "state.romaji && $('romajiToggle').checked && lyricRows[0].querySelector('rt').textContent==='asu'", disable_romaji)
+            check("重载保留罗马音偏好且新歌词仍按偏好显示", "state.romaji && $('romajiToggle').checked && lyricRows[0].querySelector('.token-romaji').textContent==='asu'", disable_romaji)
 
         def disable_romaji():
             page.runJavaScript("$('romajiToggle').click();")

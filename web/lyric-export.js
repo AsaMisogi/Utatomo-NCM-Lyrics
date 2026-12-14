@@ -18,9 +18,16 @@ function updateExportForm() {
   $("exportCount").textContent = exportBusy ? "正在准备文件…" : "已选 " + count + " 句";
   $("exportHint").textContent = (exportTimed ? "" : "无时间标签，不能导出同步歌词或字幕。") + formatHints[$("exportFormat").value];
   $("exportSave").disabled = exportBusy || !count;
+  $("resetExportDir").disabled = exportBusy;
   for (const el of $("exportForm").querySelectorAll("input, select")) el.disabled = exportBusy;
 }
 function lyricExportEvent(kind, data) {
+  if (kind === "exportLocation" || kind === "exportOpened") {
+    $("exportDir").textContent = data.exportDir || "系统默认目录";
+    $("resetExportDir").hidden = !data.hasExportDir;
+    $("exportError").textContent = "";
+    if (kind === "exportLocation" || exportDialog.open) return true;
+  }
   if (kind === "exportOpened") {
     exportLabels = data.lines;
     exportTimed = data.timed;
@@ -28,7 +35,7 @@ function lyricExportEvent(kind, data) {
     $("exportTrack").textContent = data.title + " · " + exportLabels.length + " 句";
     $("exportFormat").value = exportTimed ? "lrc" : "txt";
     for (const option of $("exportFormat").options) option.disabled = !exportTimed && ["lrc","srt","vtt"].includes(option.value);
-    $("exportReading").value = !$("rubyToggle").checked ? "none" : state.romaji ? "roman" : "kana";
+    $("exportReading").value = $("rubyToggle").checked ? (state.romaji ? "both" : "kana") : (state.romaji ? "roman" : "none");
     $("exportTranslation").checked = $("translationToggle").checked;
     $("exportNotesChoice").hidden = !data.hasNotes;
     $("exportNotes").checked = false;
@@ -39,17 +46,18 @@ function lyricExportEvent(kind, data) {
       $(id).value = start;
     }
     $("exportError").textContent = "";
-    updateExportForm(); exportDialog.showModal();
+    updateExportForm(); showDialog(exportDialog);
   } else if (kind === "exportSaved") {
-    exportDialog.close(); toast("已保存：" + data.name);
-  } else if (kind === "exportCancelled" || (kind === "error" && data.operation === "saveLyricExport")) {
+    exportDialog.close(); toast("已保存：" + data.name + (data.warning ? " · " + data.warning : ""));
+  } else if (kind === "exportCancelled" || (kind === "error" && ["saveLyricExport","resetExportDir"].includes(data.operation))) {
     exportBusy = false;
     $("exportError").textContent = data.message || "";
     updateExportForm();
   } else return false;
   return true;
 }
-$("exportOpen").onclick = () => action("openLyricExport");
+$("exportOpen").onclick = () => { if (!exportDialog.open) action("openLyricExport"); };
+$("resetExportDir").onclick = () => action("resetExportDir");
 exportDialog.addEventListener("close", () => {exportLabels = []; action("closeLyricExport");});
 $("exportForm").onchange = event => {
   // 任选一端向外移动时保留另一端；交叉时收拢至同一句，始终允许单句导出。

@@ -75,7 +75,10 @@ def main():
                       checks.push({check:'旧版折叠偏好升级后仍可见五个开关', passed:
                         $('versionsGroup').hidden && [...document.querySelectorAll('.display-switches input')]
                           .filter(el=>el.getBoundingClientRect().width>0).length===5});
-                      window.__featureResult={checks,errors:window.__errors};
+                      checks.push({check:'重载恢复自定义微调步长',passed:state.nudgeMs===123 && $('nudgeStep').value==='custom' && $('nudgeLabel').textContent.includes('0.123')});
+                      onEvent('displayInfo',{refreshRate:60,renderMode:'auto',effectiveRenderMode:'compat',renderSource:'autoFallback',crashNotice:{message:'异常退出',autoFallback:true}});
+                      checks.push({check:'已关闭的降级提示不会随页面重载重现',passed:$('crashNotice').hidden});
+                      window.__featureResult={checks,errors:[...JSON.parse(sessionStorage.getItem('feature-errors')), ...window.__errors]};
                     })();
                 """))
                 return

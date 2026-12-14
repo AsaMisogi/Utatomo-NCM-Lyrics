@@ -121,6 +121,45 @@ class WordEditTests(unittest.TestCase):
         self.assertEqual(restored["tokens"], line["tokens"])
         self.assertNotIn("editSource", restored)
 
+    def test_chinese_rewritten_in_japanese_survives_reload(self):
+        line = self.source("我唱歌")
+        line["language"] = "zh"
+        for draft in (dict(original="君の歌"),
+                      dict(readingSystem="jyutping", parts=[dict(text="君の歌")])):
+            with self.subTest(draft=draft):
+                changed = self.edit(line, **draft)
+                self.assertNotIn("cantoneseTokens", changed)
+                self.assertEqual("".join(t["romaji"] for t in changed["tokens"]), "kiminouta")
+                self.assertEqual(self.edit(line, **changed["segments"])["tokens"], changed["tokens"])
+                self.assertEqual(self.edit(changed)["cantoneseTokens"], line["cantoneseTokens"])
+
+    def test_kanji_with_kana_overrides_old_cantonese_mode_not_english(self):
+        for system in ("default", "jyutping"):
+            with self.subTest(system=system):
+                line = self.source("明日 sing")
+                edited = self.edit(line, readingSystem=system,
+                                   parts=[dict(text="明日", reading="あした"), dict(text=" "), dict(text="sing")])
+                self.assertNotIn("cantoneseTokens", edited)
+                word, _, english = edited["tokens"]
+                self.assertEqual((word["language"], word["romaji"]), ("ja", "ashita"))
+                ipa = self.annotator.english_token("sing")["reading"]
+                self.assertEqual((english["language"], english["reading"], english["romaji"]), ("en", ipa, ""))
+                self.assertEqual(edited["words"], line["words"])
+
+    def test_scoped_kana_and_candidate_romaji(self):
+        line = self.source("抹茶")
+        token = line["tokens"][0]
+        self.assertIn("cantoneseTokens", line)
+        self.annotator.correct("抹茶", "まっちゃ", "special", token["lineKey"], 0)
+        self.annotator.enrich([line], "special")
+        self.assertNotIn("cantoneseTokens", line)
+        self.assertEqual(line["tokens"][0]["romaji"], "matcha")
+        candidates = [dict(reading=k) for k in ("まっちゃ", "きょう", "コーヒー")]
+        token = dict(text="茶", language="ja", reading="ちゃ", readingCandidates=candidates)
+        self.annotator.apply_romaji([token])
+        self.assertEqual([c["romaji"] for c in token["readingCandidates"]], ["matcha", "kyou", "koohii"])
+        self.assertNotIn("romaji", candidates[0])
+
     def test_legacy_reading_follows_original_word_and_can_be_reset(self):
         text = "君の光"
         key = self.source(text)["tokens"][-1]["lineKey"]

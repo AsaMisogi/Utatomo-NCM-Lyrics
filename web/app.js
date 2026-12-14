@@ -9,13 +9,19 @@ const state = {
   lines: [],
   scoreGeneration: 0,
   tokenLine: -1,
+  tokenIndex: -1,
   lyricSource: "",
+  lyricCredit: [],
   position: 0,
   duration: 0,
   playing: false,
   rate: 1,
   canSeek: false,
+  canPlay: false,
+  canPlaySong: undefined,
   canRate: false,
+  loopMinMs: 0,
+  nudgeMs: 100,
   hasTimeline: true,
   sampled: performance.now(),
   active: -1,
@@ -37,7 +43,23 @@ const state = {
   offset: 0,
 };
 window.__errors = [];
-window.addEventListener("error", (e) => window.__errors.push(e.message));
+// 错误对象、URL、堆栈以及 Promise 拒绝值都可能包含用户数据。只允许固定类别
+// 和数字行号过桥；保留少量握手前的错误，重复异常不会淹没播放通道。
+const scriptErrors = new Map(), earlyErrors = [];
+function reportScriptError(error, line) {
+  const type = error?.name;
+  const name = ["TypeError","ReferenceError","SyntaxError","RangeError","URIError","EvalError","AggregateError"].includes(type) ? type : "Error";
+  line = Number.isSafeInteger(line) && line > 0 ? line : 0;
+  const key = name + ":" + line, now = performance.now();
+  for (const [id, at] of scriptErrors) if (now - at >= 10000) scriptErrors.delete(id);
+  if (scriptErrors.has(key) || scriptErrors.size >= 8) return;
+  scriptErrors.set(key, now);
+  window.__errors.push(key);
+  if (window.backend) action("jsError", {name, line});
+  else if (earlyErrors.length < 8) earlyErrors.push({name, line});
+}
+window.addEventListener("error", e => reportScriptError(e.error, e.lineno));
+window.addEventListener("unhandledrejection", e => reportScriptError(e.reason, e.reason?.lineNumber));
 let toastTimer,
   lastRenderActive = -2;
 const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
@@ -49,6 +71,9 @@ const setText = (element, value) => { if (element.textContent !== String(value))
 function action(name, value = null) {
   if (window.backend) window.backend.action(name, JSON.stringify(value));
   else toast("请通过项目中的启动.bat 打开桌面版。", true);
+}
+function showDialog(dialog) {
+  if (!dialog.open) dialog.showModal();
 }
 function toast(message, error = false, persist = false) {
   clearTimeout(toastTimer);
@@ -75,7 +100,7 @@ function seek(ms, fromLyric = false) {
     return;
   }
   const position = Math.max(0, Math.min(state.duration, ms));
-  action(fromLyric && state.playOnLyricSeek ? "seekAndPlay" : "seek", position);
+  action(fromLyric && state.playOnLyricSeek && state.canPlay ? "seekAndPlay" : "seek", position);
   state.position = position;
   state.sampled = performance.now();
   playbackClock.seek(position, state.sampled);
@@ -116,6 +141,13 @@ function goLine(delta) {
 }
 function updatePlayback(data) {
   lastPlayback = data;
+  readLoopMinimum(data);
+  const canSeek = !!data.canSeek && data.hasTimeline !== false;
+  if (!canSeek) {
+    state.pendingSeek = null;
+    state.dragging = false;
+    if (state.a !== null && !state.loop) showLoop(null);
+  }
   const now = performance.now();
   let force = false;
   if (state.pendingSeek) {
@@ -131,7 +163,8 @@ function updatePlayback(data) {
     duration: data.duration || 0,
     playing: !!data.playing,
     rate: data.rate || 1,
-    canSeek: !!data.canSeek,
+    canSeek,
+    canPlay: data.canPlay !== false,
     canRate: !!data.canRate,
     hasTimeline: data.hasTimeline !== false,
     sampled: performance.now(),
@@ -140,8 +173,7 @@ function updatePlayback(data) {
   if (!modalOpen) {renderPlaybackControls();scheduleFrame();}
 }
 function renderPlaybackControls() {
-  const data = lastPlayback;
-  const signature=[state.playing,state.duration,state.canSeek,state.canRate,state.rate,data.canPlay].join("|");
+  const signature=[state.playing,state.duration,state.canSeek,state.canRate,state.rate,state.canPlay].join("|");
   if(signature===controlSignature)return;
   controlSignature=signature;
   // 动画只响应真实播放回执；网络延迟、外部暂停、快捷键和点击共用一个状态。
@@ -149,7 +181,7 @@ function renderPlaybackControls() {
   $("play").setAttribute("aria-label", state.playing ? "暂停" : "播放");
   $("seek").disabled = !state.canSeek;
   $("seek").max = Math.max(1, state.duration);
-  $("play").disabled = data.canPlay === false;
+  $("play").disabled = !state.canPlay;
   setText($("duration"), time(state.duration));
   $("speed").disabled = !state.canRate;
   $("speed").value = String(state.rate);
@@ -186,13 +218,16 @@ function setDictionary(enabled) {
   document.body.classList.toggle("dict-on", enabled);
   savePreferences();
 }
+function dictionaryReading(token) {
+  if (token.language !== "ja") return token.reading || "暂无词典音标";
+  return [token.reading || token.text, token.romaji].filter(Boolean).join(" · ");
+}
 function showWord(token) {
   state.token = token;
   $("dictEmpty").hidden = true;
   $("dictContent").hidden = false;
   $("dictWord").textContent = token.text;
-  $("dictReading").textContent =
-    (state.romaji && token.language === "ja" ? token.romaji : "") || token.reading || (token.language === "ja" ? token.text : "暂无词典音标");
+  $("dictReading").textContent = dictionaryReading(token);
   $("dictPos").textContent = token.pos || "词汇";
   $("correctButton").textContent = token.language === "zh" ? "修正粤拼" : "修正注音";
   $("dictionaryWeb").hidden = token.language === "zh";
@@ -210,7 +245,7 @@ function appendLineTokens(original, line) {
   let character = 0;
   // 后端断点按 Unicode 码点计数，DOM 的文本切片使用 UTF-16。
   const cuts=(line.breaks||[]).map(i=>Array.from(line.text).slice(0,i).join('').length);
-  for (const token of displayTokens(line)) {
+  for (const [index, token] of displayTokens(line).entries()) {
     const span = document.createElement("span");
     span.className = "token" + (token.language === "en" ? " en" : token.language === "zh" ? " zh" : "");
     span.dataset.start = character;
@@ -226,12 +261,19 @@ function appendLineTokens(original, line) {
     renderTokenReading(span, token);
     span.addEventListener("click", (e) => {
       const current = span.lyricToken;
+      // 直接使用显示时的词序，不按字面反查，重复词和跨断点的词也只命中一次。
+      if (e.altKey) {
+        e.stopPropagation();
+        openLineEditor(Number(span.closest(".lyric-line").dataset.index), "words", index);
+        return;
+      }
       if (state.dict && !e.shiftKey && current.language) {
         e.stopPropagation();
         // 保留查词位置的视觉反馈；只更新两枚词节点，不重排本句、不干扰逐字进度。
         document.querySelector(".token.looked-up")?.classList.remove("looked-up");
         span.classList.add("looked-up");
         state.tokenLine = Number(span.closest(".lyric-line").dataset.index);
+        state.tokenIndex = index;
         showWord(current);
       }
     });
@@ -309,15 +351,28 @@ function refreshCantonese() {
 function renderTokenReading(span, token) {
   // 罗马音按整个词的最终读音展示：不在假名锚点处拆开促音、拗音等组合。
   // 默认模式仍沿用原有汉字分段 ruby；英语继续展示原来的 IPA。
-  const romanized = state.romaji && token.language === "ja" && typeof token.romaji === "string";
-  const parts = romanized ? [{text: token.text, reading: token.romaji}] : (token.rubyParts || [token]);
-  span.classList.toggle("has-reading", romanized ? !!token.romaji : !!token.reading);
+  const romanized = state.romaji && token.language === "ja" && !!token.romaji;
+  const dual = romanized && $("rubyToggle").checked;
+  const romanOnly = romanized && !dual;
+  const parts = romanOnly ? [{text: token.text, reading: token.romaji}] : (token.rubyParts || [token]);
+  span.classList.toggle("has-reading", !!token.reading || romanized);
+  span.classList.toggle("dual-reading", dual);
+  // 上层保留假名锚点及每片原文原有的计时边界，下层只是一份可复制的整词读音。
+  // 交给 CSS 按第一行基线排版，不测量字符宽度，也不把罗马音算作演唱字符。
+  const face = dual ? document.createElement("span") : span;
   span.replaceChildren();
+  if (dual) {
+    face.className = "token-face";
+    const roman = document.createElement("span");
+    roman.className = "token-romaji";
+    roman.textContent = token.romaji;
+    span.append(face, roman);
+  }
   let partStart = Number(span.dataset.start);
   for (const part of parts) {
     const begin = partStart;
     partStart += part.text.length;
-    const body = part.reading ? document.createElement("ruby") : span;
+    const body = part.reading ? document.createElement("ruby") : face;
     let pos = begin;
     function appendBase(end) {
       if (end === pos) return;
@@ -336,26 +391,26 @@ function renderTokenReading(span, token) {
       const mark = document.createElement("i");
       mark.className = "breath";
       mark.setAttribute("aria-hidden","true");
-      (cut === begin ? span : body).append(mark);
+      (cut === begin ? face : body).append(mark);
     }
     appendBase(partStart);
     if (part.reading) {
       const rt = document.createElement("rt");
+      if (romanOnly) rt.className = "roman-only";
       rt.textContent = part.reading;
       body.append(rt);
-      span.append(body);
+      face.append(body);
     }
   }
 }
 function changeRomaji() {
   state.romaji = $("romajiToggle").checked;
+  document.body.classList.toggle("hide-ruby", !$("rubyToggle").checked);
   lyricRows.forEach((row,i)=>drawSegments(row,state.lines[i]));
   // 不调用 renderLyrics，保留当前焦点、手动浏览暂停、循环和歌词行对象。
   document.querySelectorAll(".lyric-original .token").forEach(span => {
     if (span.lyricToken.language === "ja") renderTokenReading(span, span.lyricToken);
   });
-  if (state.token?.language === "ja") $("dictReading").textContent =
-    (state.romaji ? state.token.romaji : "") || state.token.reading || state.token.text;
   const row = lyricRows[state.active];
   activeTokens = row ? Array.from(row.querySelectorAll(".token-base")) : [];
   updateHighlight(estimatedPosition());
@@ -417,7 +472,8 @@ function updateHighlight(position) {
         passed+=Math.max(0,Math.min(stop,w.start+(w.stop-w.start)*frac)-Math.max(start,w.start));
       }
     }
-    const value=clamp(passed/Math.max(1,stop-start))*100;
+    // 半个百分点通常小于一个像素。只量化着色，不动原始时间、定位或滚动。
+    const value=Math.round(clamp(passed/Math.max(1,stop-start))*200)/2;
     if(value!==token.lastFill){token.lastFill=value;token.style.setProperty("--fill",value+"%");}
   }
 }
@@ -461,7 +517,13 @@ function syncCompanion() {
 }
 $("companionMode").onchange = () => {syncCompanion(); savePreferences();};
 reducedMotion.addEventListener("change", syncCompanion);
+// 页面卸载也会触发 visibilitychange。此时 Chromium 已在取消资源请求，
+// 无需再请求静态帧；托盘隐藏不触发 pagehide，仍能正常省电。
+let leavingPage = false;
+window.addEventListener("pagehide", () => { leavingPage = true; });
+window.addEventListener("pageshow", () => { leavingPage = false; syncCompanion(); });
 document.addEventListener("visibilitychange",()=>{
+  if (leavingPage) return;
   syncCompanion();
   if(!document.hidden)scheduleFrame();
 });
@@ -498,17 +560,59 @@ function frame(now) {
   const position = state.dragging
     ? Number($("seek").value)
     : estimatedPosition();
-  if (!state.dragging) $("seek").value = position;
-  setText($("position"), state.hasTimeline ? time(position) : "— — : — —");
-  $("seek").style.setProperty(
-    "--progress",
-    `${state.duration ? (position / state.duration) * 100 : 0}%`,
-  );
+  paintProgress(position);
   if (state.hasTimeline) updateHighlight(position);
   // 暂停且无滚动动画时降低唤醒频率；播放期间完整使用引擎的 rAF 节拍。
   if (state.playing || state.dragging || state.scrollTarget !== null) scheduleFrame();
 }
+let seekWidth = 1, lastProgress = -1, lastTimeBucket = null;
+function paintProgress(position) {
+  // 歌词按屏幕刷新率走；滑块按半个设备像素、时间文本按约 30 Hz 取样。
+  // 暂停、拖动、精细定位仍显示真实毫秒。绝不把取样后的值送回播放时钟。
+  const track = $("seek"), ms = Math.floor(position);
+  const precise = !state.playing || state.dragging || state.pendingSeek || ms >= state.duration;
+  const bucket = !state.hasTimeline ? "none" : precise ? "ms:" + ms : Math.floor(ms / 33);
+  if (bucket !== lastTimeBucket) {
+    lastTimeBucket = bucket;
+    setText($("position"), state.hasTimeline ? time(ms) : "— — : — —");
+  }
+  const steps = Math.max(1, Math.round(seekWidth * devicePixelRatio * 2));
+  const progress = state.duration ? Math.round(position / state.duration * steps) / steps : 0;
+  if (!state.dragging && (precise || progress !== lastProgress) && track.valueAsNumber !== ms)
+    track.valueAsNumber = ms;
+  if (progress !== lastProgress) {
+    lastProgress = progress;
+    track.style.setProperty("--progress", progress * 100 + "%");
+  }
+}
+function readLoopMinimum(data) {
+  if (Number.isInteger(data.loopMinMs) && data.loopMinMs > 0) state.loopMinMs = data.loopMinMs;
+}
+function showLoop(region) {
+  // A 是用户的草稿，B 和循环高亮只来自后端回执或握手快照。
+  state.loop = region;
+  state.a = region?.[0] ?? null;
+  $("lineLoop").setAttribute("aria-pressed", String(!!region));
+  $("clearLoop").disabled = !region;
+  $("loopHint").hidden = !region;
+  $("loopHint").textContent = region ? `循环 ${time(region[0])} — ${time(region[1])}` : "";
+  $("setA").classList.toggle("marked", !!region);
+  $("setB").classList.toggle("marked", !!region);
+  $("setA").title = region ? "循环起点：" + time(region[0]) : "设置循环起点（[）";
+  $("setB").title = region ? "循环终点：" + time(region[1]) : "设置终点并循环所选区间（]）";
+}
+function requestLoop(start, end) {
+  if (!state.canSeek) return;
+  start = Math.max(0, Math.round(start));
+  end = Math.min(state.duration, Math.round(end));
+  if (end <= start || end - start < state.loopMinMs) {
+    toast("当前播放来源循环至少需要 " + state.loopMinMs / 1000 + " 秒，请拉开 A、B 两点。", true);
+    return;
+  }
+  action("loop", [start, end]);
+}
 function loopLine() {
+  if (!state.canSeek) return;
   if (state.loop) {
     action("loop", null);
     return;
@@ -518,10 +622,7 @@ function loopLine() {
     toast("请先选择或播放一句带时间的歌词。");
     return;
   }
-  action("loop", [
-    Math.max(0, state.lines[index].start + state.offset),
-    Math.min(state.duration, lineEnd(index) + state.offset),
-  ]);
+  requestLoop(state.lines[index].start + state.offset, lineEnd(index) + state.offset);
 }
 function showSearch(data) {
   $("toast").hidden = true;
@@ -608,7 +709,58 @@ new MutationObserver(() => {
     updateHighlight(estimatedPosition()); followCurrent();
   }
 }).observe(document.body, {subtree: true, attributes: true, attributeFilter: ["open"]});
+// 选择器反映“下次启动的偏好”，屏幕标签反映“这次启动的实际策略”。
+// 校验或落盘失败时恢复最后一次确认的值，不用下拉框选中态冒充保存回执。
+const renderNames = {auto:"自动", standard:"标准硬件加速", compat:"兼容渲染", software:"软件渲染"};
+const renderSources = {autoFallback:"自动降级", commandLine:"命令行指定", environment:"环境变量指定"};
+let savedRenderMode = "auto", renderSource = "", dismissedCrash = "";
+try { dismissedCrash = sessionStorage.getItem("utatomo-dismissed-crash") || ""; } catch {}
+function showDisplayInfo(data) {
+  refreshHz = data.refreshRate > 0 ? data.refreshRate : 60;
+  unlockedFrames = !!data.unlimited;
+  nextPaint = 0;
+  savedRenderMode = data.renderMode || "auto";
+  renderSource = data.renderSource;
+  const source = renderSources[renderSource];
+  const mode = renderNames[data.effectiveRenderMode] || "动画随屏幕刷新率调度";
+  setText($("displayInfo"), `当前屏幕 ${refreshHz} Hz · ${mode}${source ? "（"+source+"）" : ""}`);
+  if (!$("renderMode").disabled) $("renderMode").value = savedRenderMode;
+  $("softwareHint").hidden = $("renderMode").value !== "software";
+
+  // 仅在本窗口的会话中记住关闭操作；刷新和渲染器重载不重弹，下次启动仍能提示。
+  const notice = data.crashNotice, bar = $("crashNotice");
+  const key = notice && JSON.stringify([notice.message, notice.autoFallback, notice.unexpectedExits, notice.rendererFailures]);
+  if (!notice || key === dismissedCrash) { bar.hidden = true; return; }
+  setText($("crashMessage"), notice.message);
+  setText($("tryRenderMode"), notice.autoFallback ? "恢复标准渲染" : "试试兼容渲染");
+  $("tryRenderMode").onclick = () => action("restartApp", notice.autoFallback ? "standard" : "compat");
+  $("dismissCrash").onclick = () => {
+    bar.hidden = true;
+    dismissedCrash = key;
+    try { sessionStorage.setItem("utatomo-dismissed-crash", key); } catch {}
+  };
+  bar.hidden = false;
+}
+$("renderMode").onchange = e => {
+  const mode = e.target.value;
+  $("softwareHint").hidden = mode !== "software";
+  $("renderFeedback").textContent = "";
+  $("restartApp").disabled = true;
+  e.target.disabled = true;
+  action("setRenderMode", mode);
+};
+$("restartApp").onclick = () => action("restartApp");
+$("exportDiagnostics").onclick = () => { $("diagnosticFeedback").textContent = ""; action("exportDiagnostics"); };
+$("openLogsDir").onclick = () => { $("diagnosticFeedback").textContent = ""; action("openLogsDir"); };
+function showCredit(credit) {
+  state.lyricCredit = credit || [];
+  const [title, artist, duration] = state.lyricCredit;
+  $("creditLabel").hidden = $("lyricCredit").hidden = !title || !state.lines.length;
+  setText($("lyricCredit"), [title, artist, duration ? time(duration).slice(0,-4) : ""].filter(Boolean).join(" · "));
+}
 function onEvent(kind, data) {
+  if (["mode","loop","practiceState"].includes(kind) || (kind === "error" && data.operation === "loop"))
+    readLoopMinimum(data);
   if (["lyrics","segmentsSaved"].includes(kind) && Number.isInteger(data.generation))
     state.scoreGeneration = data.generation;
   if (typeof lyricExportEvent === "function" && lyricExportEvent(kind, data)) return;
@@ -656,7 +808,7 @@ function onEvent(kind, data) {
   }
   else if (kind === "clientSettings") {
     clientDirectory = data.directory || "";
-    $("clientDirectorySummary").textContent = clientDirectory || "尚未设置";
+    $("clientDirectorySummary").textContent = (clientDirectory || "尚未设置") + versionSuffix(data);
     if (data.saved) $("clientPathDialog").close();
     if (data.setup) openClientPath(true);
   } else if (kind === "clientPathSelected") {
@@ -680,17 +832,26 @@ function onEvent(kind, data) {
     $("toast").hidden = true;
     if (!$("clientRestartDialog").open) $("clientRestartDialog").showModal();
   }
-  else if (kind === "displayInfo") {
-    refreshHz=data.refreshRate>0?data.refreshRate:60; unlockedFrames=!!data.unlimited; nextPaint=0;
-    $("displayInfo").textContent="当前屏幕 "+refreshHz+" Hz · 动画随屏幕刷新率调度";
+  else if (kind === "displayInfo") showDisplayInfo(data);
+  else if (kind === "renderModeSaved") {
+    savedRenderMode = $("renderMode").value = data.renderMode;
+    $("renderMode").disabled = $("restartApp").disabled = false;
+    $("softwareHint").hidden = savedRenderMode !== "software";
+    $("renderFeedback").classList.remove("failed");
+    $("renderFeedback").textContent = "已保存「" + renderNames[savedRenderMode] + "」。" +
+      (renderSource === "environment" ? "重启后仍优先使用外部 GPU 参数。" : "");
+    $("restartApp").hidden = !data.restartRequired;
+    if ($("toolsDialog").open) $("renderFeedback").parentElement.scrollIntoView({block:"nearest"});
+  } else if (kind === "practiceState") {
+    // 恢复是单向快照，不能模拟点击或触发 onchange，否则会重发旧位置和循环。
+    state.offset = data.lyricOffset ?? 0;
+    $("offset").value = state.offset;
+    showCredit(data.lyricCredit);
+    showLoop(data.loopRegion ?? null);
+    scheduleFrame();
   }
   else if (kind === "track") {
-    $("trackTitle").textContent = data.title;
-    $("trackArtist").textContent = data.artist;
-    $("searchInput").value = data.title;
-    $("trackTitle").title = data.title;
-    $("trackArtist").title = data.artist;
-    showCover(data.cover);
+    showTrack(data);
   } else if (kind === "cover") {
     showCover(data.cover);
   } else if (kind === "versions") {
@@ -714,6 +875,7 @@ function onEvent(kind, data) {
     $("dictEmpty").hidden = false;
     $("dictContent").hidden = true;
     state.lines = data.lines;
+    showCredit(data.lyricCredit);
     $("exportOpen").disabled = !data.lines.length;
     $("practiceButton").disabled = !data.lines.length;
     renderLyrics();
@@ -735,26 +897,23 @@ function onEvent(kind, data) {
     $("lyricSource").title = $("lyricSource").textContent;
   } else if (kind === "playback") updatePlayback(data);
   else if (kind === "cloud") {
-    $("libraryConnectCloud").hidden = data.transport === "client";
+    // 曲库即使在本地模式也会点播网易云；缺省字段仍走原来的连接引导。
+    state.canPlaySong = data.canPlaySong;
+    const direct = data.transport === "client";
+    if ($("libraryConnectCloud").hidden !== direct) $("libraryConnectCloud").hidden = direct;
     if (state.mode !== "cloud") return;
+    const idle = data.connected && data.idle;
+    if (idle && !lastCloud?.idle) {
+      showTrack({}, true);
+      showLoop(null);
+      playbackClock.reset();
+    }
     lastCloud = data;
-    if (data.connected) updatePlayback(data);
-    else updatePlayback({playing: false, canPlay:false, position: 0, duration: 0, hasTimeline: false});
+    if (data.connected && !idle) updatePlayback(data);
+    else updatePlayback({canPlay:false, hasTimeline:false, loopMinMs:data.loopMinMs});
     if (!modalOpen) renderCloudStatus(data);
   } else if (kind === "loop") {
-    state.loop = data.enabled ? data.region || state.loop : null;
-    $("lineLoop").setAttribute("aria-pressed", String(data.enabled));
-    $("clearLoop").disabled = !data.enabled;
-    $("loopHint").hidden = !data.enabled;
-    $("loopHint").textContent = data.enabled
-      ? `循环 ${time(state.loop[0])} — ${time(state.loop[1])}`
-      : "";
-    if (!data.enabled) {
-      state.a = null;
-      $("setA").title="设置循环起点（[）"; $("setB").title="设置终点并循环所选区间（]）";
-      $("setA").classList.remove("marked");
-      $("setB").classList.remove("marked");
-    }
+    showLoop(data.enabled ? data.region : null);
   } else if (kind === "reset") {
     playbackClock.reset();
     state.pendingSeek = null;
@@ -767,7 +926,7 @@ function onEvent(kind, data) {
     $("dictEmpty").hidden = false;
     $("dictContent").hidden = true;
     $("searchDialog").close();
-    updatePlayback({});
+    updatePlayback({canPlay:false,hasTimeline:false});
   } else if (kind === "kanaCopied") {
     if ($("kanjiDialog").open) $("kanjiHint").textContent = "已复制 " + data.kana;
   } else if (kind === "dictionary") {
@@ -782,8 +941,24 @@ function onEvent(kind, data) {
     $("dictSource").textContent = data.source + " · " + state.token.source;
   } else if (kind === "search") showSearch(data);
   else if (kind === "busy") toast(data.message, false, true);
+  else if (kind === "notice" && data.operation === "exportDiagnostics" && $("toolsDialog").open)
+    $("diagnosticFeedback").textContent = data.message;
   else if (kind === "notice") toast(data.message);
   else if (kind === "error") {
+    if (data.operation === "setRenderMode" || (data.operation === "restartApp" && $("toolsDialog").open)) {
+      $("renderMode").disabled = $("restartApp").disabled = false;
+      $("renderMode").value = savedRenderMode;
+      $("softwareHint").hidden = savedRenderMode !== "software";
+      $("renderFeedback").classList.add("failed");
+      $("renderFeedback").textContent = data.message;
+      $("renderFeedback").scrollIntoView({block:"nearest"});
+      if (!$("toolsDialog").open) toast(data.message, true);
+      return;
+    }
+    if (["exportDiagnostics","openLogsDir"].includes(data.operation) && $("toolsDialog").open) {
+      $("diagnosticFeedback").textContent = data.message;
+      return;
+    }
     state.pendingSeek = null;
     $("practiceButton").disabled = !state.lines.length;
     toast(data.message, true);
@@ -794,19 +969,36 @@ function updateConnectLabel() {
   const direct = state.mode === "cloud" && lastCloud?.connected && lastCloud.transport === "client";
   setText($("connectLabel"), $("connectCloud").disabled ? "连接中…" : direct ? "查看连接" : "连接客户端");
 }
+function versionSuffix(data) {
+  return data.clientVersion ? " · v" + data.clientVersion.replace(/^v/i,"") : "";
+}
+function showTrack(data, idle = state.mode === "cloud" && lastCloud?.connected && lastCloud.idle) {
+  $("trackTitle").title = $("trackTitle").textContent = idle ? "已连接网易云" : data.title;
+  $("trackArtist").title = $("trackArtist").textContent = idle ? "请在客户端选择歌曲" : data.artist;
+  $("searchInput").value = idle ? "" : data.title;
+  showCover(idle ? "" : data.cover);
+}
 function renderCloudStatus(data) {
-    updateConnectLabel();
-    $("connection").classList.toggle("online", data.connected);
-    setText($("connectionLabel"), data.connected
-      ? (data.transport === "client" ? "客户端直连 · 双向同步" : "Windows 媒体同步")
-      : "等待网易云播放");
-    if (data.connected) {
-      $("capabilityNotice").hidden = !!data.hasTimeline;
-      setText($("capabilityNotice"), "Windows 接口未提供进度。点击左栏“连接客户端”，确认重启网易云后启用双向同步。");
-    } else {
-      $("capabilityNotice").hidden = false;
-      setText($("capabilityNotice"), data.message || "请先在网易云播放一首歌。");
-    }
+  updateConnectLabel();
+  $("connection").classList.toggle("online", !!data.connected);
+  let label, hint = "";
+  if (!data.connected) {
+    label = "等待网易云播放";
+    hint = data.message || "请先在网易云播放一首歌。";
+  } else if (data.idle) {
+    label = "已连接网易云 · 请在客户端选择歌曲";
+  } else if (data.transport === "smtc") {
+    label = "Windows 媒体同步";
+    if (!data.hasTimeline) hint = "Windows 接口未提供进度。点击左栏“连接客户端”，确认重启网易云后启用双向同步。";
+  } else if (data.adapter === "desktop2") {
+    label = "旧版客户端直连 · 近似定位" + versionSuffix(data);
+    hint = "跳转精度受旧版播放条限制，精细练唱建议使用本地音频。";
+  } else {
+    label = (data.adapter === "react3" ? "客户端直连 · 精确定位" : "客户端直连 · 双向同步") + versionSuffix(data);
+  }
+  setText($("connectionLabel"), label);
+  if ($("capabilityNotice").hidden !== !hint) $("capabilityNotice").hidden = !hint;
+  setText($("capabilityNotice"), hint);
 }
 // 只读取旧配置中仍有意义的版本栏字段。旧版曾折叠「显示」，升级后也要看得到注音与词典。
 function setVersionsCollapsed(collapsed) {
@@ -834,6 +1026,7 @@ function savePreferences() {
         translation: $("translationToggle").checked,
         dict: state.dict,
         romaji: state.romaji,
+        nudgeMs: state.nudgeMs,
         cantonese: state.cantonese,
         size: $("fontSize").value,
         lyricFont: state.lyricFont,
@@ -909,11 +1102,12 @@ $("connectCloud").onclick = () => {
   if (lastCloud?.connected && lastCloud.transport === "client") $("sessionStatus").showPopover();
   else action("connectCloud");
 };
-$("play").onclick = () => action("toggle");
+$("play").onclick = () => { if (state.canPlay) action("toggle"); };
 $("previousLine").onclick = () => goLine(-1);
 $("nextLine").onclick = () => goLine(1);
 $("lineLoop").onclick = loopLine;
 $("setA").onclick = () => {
+  if (!state.canSeek) return;
   state.a = Math.round(estimatedPosition());
   $("setA").classList.add("marked");
   $("setA").title="循环起点："+time(state.a);
@@ -922,31 +1116,66 @@ $("setA").onclick = () => {
   toast("循环起点 A：" + time(state.a));
 };
 $("setB").onclick = () => {
+  if (!state.canSeek) return;
   if (state.a === null) {
     toast("先设置 A 点，再设置 B 点。");
     return;
   }
-  const b = Math.round(estimatedPosition());
-  if (b - state.a < 100) {
-    toast("B 点需要在 A 点之后至少 0.1 秒。", true);
-    return;
-  }
-  $("setB").classList.add("marked");
-  action("loop", [state.a, b]);
+  requestLoop(state.a, estimatedPosition());
 };
 $("clearLoop").onclick = () => action("loop", null);
 $("speed").onchange = (e) => action("rate", Number(e.target.value));
-$("nudgeBack").onclick = (e) =>
-  seek(estimatedPosition() - (e.shiftKey ? 10 : 100));
-$("nudgeForward").onclick = (e) =>
-  seek(estimatedPosition() + (e.shiftKey ? 10 : 100));
+// 播放器以整数毫秒定位，所有入口共用一次换算；例如 0.05 秒 → Shift 5 毫秒。
+function nudgeStep(shift) {
+  return shift ? Math.max(1, Math.round(state.nudgeMs / 10)) : state.nudgeMs;
+}
+function nudge(direction, shift) {
+  if (state.canSeek) seek(Math.round(estimatedPosition()) + direction * nudgeStep(shift));
+}
+function showNudgeStep(custom = false) {
+  const ms = state.nudgeMs, fine = nudgeStep(true) / 1000;
+  const preset = $("nudgeStep");
+  preset.value = String(ms);
+  if (custom || !preset.value) preset.value = "custom";
+  $("nudgeCustomRow").hidden = preset.value !== "custom";
+  $("nudgeCustom").value = ms / 1000;
+  $("nudgeHint").classList.remove("failed");
+  $("nudgeHint").textContent = `← / → 或底栏 − / + 每次微调 ${ms / 1000} 秒。按住 Shift 缩小到十分之一（${fine} 秒）。` +
+    (preset.value === "custom" ? "自定义范围：0.01–60 秒。" : "");
+  $("nudgeLabel").textContent = "微调 " + ms / 1000 + " 秒";
+  for (const [id,label] of [["nudgeBack","后退"],["nudgeForward","前进"]]) {
+    const button = $(id);
+    button.title = `${label} ${ms / 1000} 秒；Shift 为 ${fine} 秒`;
+    button.setAttribute("aria-label", button.title);
+  }
+}
+$("nudgeStep").onchange = e => {
+  const custom = e.target.value === "custom";
+  if (!custom) state.nudgeMs = Number(e.target.value);
+  showNudgeStep(custom);
+  if (custom) { $("nudgeCustom").focus(); $("nudgeCustom").select(); }
+  else savePreferences();
+};
+$("nudgeCustom").onchange = e => {
+  if (!e.target.validity.valid) {
+    $("nudgeHint").classList.add("failed");
+    $("nudgeHint").textContent = "请输入 0.01–60 秒，最多三位小数。仍使用 " + state.nudgeMs / 1000 + " 秒。";
+    return;
+  }
+  state.nudgeMs = Math.round(e.target.valueAsNumber * 1000);
+  showNudgeStep(true);
+  savePreferences();
+};
+$("nudgeBack").onclick = e => nudge(-1, e.shiftKey);
+$("nudgeForward").onclick = e => nudge(1, e.shiftKey);
 $("seek").addEventListener("input", () => {state.dragging=true;scheduleFrame();});
 $("seek").addEventListener("change", () => {
   state.dragging = false;
   seek(Number($("seek").value));
 });
 $("seek").addEventListener("pointercancel", () => (state.dragging = false));
-$("rubyToggle").onchange = $("translationToggle").onchange = display;
+$("rubyToggle").onchange = changeRomaji;
+$("translationToggle").onchange = display;
 $("romajiToggle").onchange = changeRomaji;
 $("cantoneseToggle").onchange = refreshCantonese;
 $("fontSize").oninput = display;
@@ -964,10 +1193,20 @@ function changeFollow() {
   followCurrent(); savePreferences();
 }
 $("autoFollow").onchange = $("followMode").onchange = changeFollow;
-new ResizeObserver(() => {
-  $("lyrics").style.setProperty("--viewport-height", $("lyricViewport").clientHeight + "px");
-  followCurrent();
-}).observe($("lyricViewport"));
+// 复用视口的尺寸通知，动画帧不做布局测量；观察对象固定为两个，与歌词长度无关。
+const layoutObserver = new ResizeObserver(entries => {
+  for (const entry of entries) {
+    if (entry.target === $("seek")) {
+      seekWidth = entry.contentRect.width;
+      scheduleFrame();
+    } else {
+      $("lyrics").style.setProperty("--viewport-height", $("lyricViewport").clientHeight + "px");
+      followCurrent();
+    }
+  }
+});
+layoutObserver.observe($("lyricViewport"));
+layoutObserver.observe($("seek"));
 $("dictionaryToggle").onchange = (e) => setDictionary(e.target.checked);
 $("closeDictionary").onclick = () => setDictionary(false);
 // 浏览不需要重画播放器。只挂一个闹钟；滚动惯性期间更新截止时间，闹钟到点再核对。
@@ -1029,8 +1268,8 @@ function showCover(source) {
 
 }
 $("albumCover").onerror = () => showCover("");
-$("searchButton").onclick = () => $("searchDialog").showModal();
-$("moreButton").onclick = () => $("toolsDialog").showModal();
+$("searchButton").onclick = () => showDialog($("searchDialog"));
+$("moreButton").onclick = () => showDialog($("toolsDialog"));
 let clientDirectory = "";
 function openClientPath(firstRun = false) {
   $("clientPathTitle").textContent = firstRun ? "先确认网易云音乐路径" : "更改网易云音乐路径";
@@ -1057,9 +1296,9 @@ $("cancelClientRestart").onclick = () => {
   action("confirmClientRestart", false);
 };
 $("clientRestartDialog").addEventListener("cancel", () => action("confirmClientRestart", false));
-$("helpButton").onclick = () => $("helpDialog").showModal();
+$("helpButton").onclick = () => showDialog($("helpDialog"));
 // 仅打开本地图片：复用原生模态窗口的焦点管理、Esc 关闭及关窗后的歌词同步。
-$("supportButton").onclick = () => $("supportDialog").showModal();
+$("supportButton").onclick = () => showDialog($("supportDialog"));
 document
   .querySelectorAll(".close-dialog")
   .forEach((b) => (b.onclick = () => b.closest("dialog").close()));
@@ -1113,9 +1352,7 @@ $("volume").oninput = () => {
 };
 $("correctButton").onclick = () => {
   if (!state.token || !state.lines[state.tokenLine]) return;
-  const index = displayTokens(state.lines[state.tokenLine]).findIndex(t =>
-    t.tokenStart === state.token.tokenStart && t.text === state.token.text);
-  if (index >= 0) openLineEditor(state.tokenLine, "words", index);
+  if (state.tokenIndex >= 0) openLineEditor(state.tokenLine, "words", state.tokenIndex);
 };
 $("dictionaryWeb").onclick = () =>
   action("dictionaryWeb", state.token?.lemma || state.token?.text || "");
@@ -1147,9 +1384,10 @@ document.addEventListener("keydown", (e) => {
   e.stopImmediatePropagation();
   // 长按方向键可连续微调；播放和循环是状态切换，长按只能触发一次。
   if (e.repeat && !e.key.startsWith("Arrow")) return;
-  if (e.code === "Space") action("toggle");
-  else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-    seek(estimatedPosition() + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 100));
+  if (e.code === "Space") { $("play").click(); return; }
+  if (!state.canSeek) return;
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    nudge(e.key === "ArrowLeft" ? -1 : 1, e.shiftKey);
   } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
     goLine(e.key === "ArrowUp" ? -1 : 1);
   } else if (key === "l") loopLine();
@@ -1168,6 +1406,7 @@ document.querySelector(".brand img").ondblclick = () => action("chime");
 
 try {
   const p = JSON.parse(localStorage.getItem("utatomo-display") || "{}");
+  if (Number.isInteger(p.nudgeMs) && p.nudgeMs >= 10 && p.nudgeMs <= 60000) state.nudgeMs = p.nudgeMs;
   $("notePosition").value = p.notePosition === "above" ? "above" : "below";
   $("compactNotes").checked = p.compactNotes === true;
   $("companionMode").value = ["off", "still"].includes(p.companion) ? p.companion : "auto";
@@ -1194,6 +1433,8 @@ try {
   setDictionary(!!p.dict);
   display();
 } catch {}
+showNudgeStep();
+renderPlaybackControls();
 syncCompanion();
 if (typeof qt !== "undefined" && typeof QWebChannel !== "undefined") {
   new QWebChannel(qt.webChannelTransport, (channel) => {
@@ -1202,11 +1443,11 @@ if (typeof qt !== "undefined" && typeof QWebChannel !== "undefined") {
       try {
         onEvent(kind, JSON.parse(raw));
       } catch (error) {
-        window.__errors.push(error.message);
-        console.error(error);
+        reportScriptError(error, error.lineNumber);
       }
     });
     Theme.syncFrame();
+    for (const item of earlyErrors.splice(0)) action("jsError", item);
     backend.initialize();
   });
 }

@@ -127,7 +127,7 @@ body[data-align=right] .short-lines {transform:translateX(4px)}
 select,input[type=number],input[type=text],textarea,.search-input,.library-search{color:var(--ink);background:var(--control);border-color:var(--strong-line)}
 .capability-notice{background:var(--active);color:var(--warning);border:0}
 .workspace{min-height:0}.lyrics-viewport{background:transparent;}
-.lyrics{padding:20px clamp(24px,6vw,94px) 80px}
+.lyrics{padding:20px clamp(24px,6vw,94px) max(80px,calc(var(--lyric-size) * 2.5))}
 .lyric-line{position:relative;width:100%;max-width:900px;min-width:0;margin:4px auto;padding:16px 48px;border-radius:8px;box-shadow:none}
 .lyric-line.active,.lyric-line.active:hover,.lyric-line:hover{background:transparent;box-shadow:none}.lyric-line:hover:not(.active){background:var(--surface)}
 .lyric-original,.lyric-translation,.segment-strip{text-align:center;overflow-wrap:anywhere}
@@ -136,6 +136,20 @@ body[data-align=right] :is(.lyric-original,.lyric-translation,.segment-strip){te
 .lyric-line .lyric-original,.lyric-line.past .lyric-original{color:var(--quiet);font-weight:400;line-height:1.55}
 .lyric-line rt,.lyric-line.past rt{color:var(--muted)}.lyric-line.active rt,.segment-strip{color:var(--green)}
 .lyric-line.active .lyric-original{color:var(--ink);font-weight:400}.active .token-base{background-image:linear-gradient(90deg,var(--green) var(--fill,0%),var(--ink) var(--fill,0%))}
+/* 以第一行原文为基线，纯假名、英语、换气符和带上标的汉字可在一句中混排。
+   flex 列仅用于双显的日语词，换行和长词宽度交给浏览器。 */
+.token.dual-reading {display:inline-flex;flex-direction:column;align-items:center;vertical-align:baseline;max-width:100%}
+.token-face,.token-romaji {max-width:100%;text-align:center}
+.token-romaji,.segment-below {font:500 max(12px,.46em)/1.3 "Segoe UI",sans-serif;color:var(--muted);letter-spacing:.01em}
+.token-romaji {padding:0 .1em .28em}
+.segment-below {font-size:max(13px,calc(var(--lyric-size) * .5))}
+.active .token-romaji {color:var(--green)}
+.token.reading-conflict {text-decoration-color:var(--warning)}
+.dual-reading.reading-conflict {text-decoration:none}
+.dual-reading.reading-conflict .token-face {text-decoration:underline dotted var(--warning);text-underline-offset:.12em}
+/* 渐变只裁到原文字形。留出英文字母下伸部，选中文字时恢复实色。 */
+.token.en .token-base {padding-bottom:.13em}
+.active .token-base::selection {color:var(--on-accent);-webkit-text-fill-color:var(--on-accent);background:var(--green)}
 .lyric-translation,.past .lyric-translation{color:var(--muted)}.active .lyric-translation{color:var(--muted)}
 .breath::before{content:"/";color:var(--green);font:400 .8em/1 sans-serif;padding:0 .42em}
 .edit-line{position:absolute;right:0;top:50%;transform:translateY(-50%);color:var(--green);background:var(--active);border:1px solid var(--strong-line);padding:5px 8px;font-size:12px;border-radius:6px;opacity:0;pointer-events:none}
@@ -201,6 +215,23 @@ dialog .outline-button{background:transparent;border-color:var(--strong-line)}.i
 .pref-body{overflow:auto;min-height:0;padding:22px 25px;scrollbar-gutter:stable}.pref-body h3{font-size:18px;margin:0 0 15px}.pref-body p{font-size:13px;line-height:1.7;color:var(--muted)}
 .pref-checks,.color-picks{gap:8px 13px}.color-picks{padding:6px 0;border-block:1px solid var(--line)}
 .pref-body .setting-row{border-color:var(--line)}.pref-body output{min-width:38px}
+#crashNotice {display:flex;flex:none;align-items:center;gap:12px;padding:8px 20px;background:var(--active);border-bottom:1px solid var(--line);font-size:13px;line-height:1.6}
+#crashNotice button {flex:none;color:var(--green)}
+#crashMessage {flex:1}
+.render-setting select,.nudge-setting select {margin-left:auto;min-height:34px;border:1px solid var(--strong-line);border-radius:6px;padding:0 8px;font:inherit}
+.nudge-setting,.render-setting .setting-row {padding-bottom:0}
+#nudgeCustomRow {display:flex;align-items:center;gap:6px}
+#nudgeCustom {width:92px}
+#displayInfo {color:var(--green);font-variant-numeric:tabular-nums}
+#softwareHint {color:var(--warning)}
+.render-result,.export-location {display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;font-size:13px}
+.render-result button,.export-location button {margin-left:auto}
+.render-result {scroll-margin-block:18px}
+.render-result span {flex:1}
+.render-result .failed,#nudgeHint.failed {color:var(--danger)}
+.export-location {border-top:1px solid var(--line);padding-top:10px}
+#exportDir {width:100%;color:var(--muted);overflow-wrap:anywhere;line-height:1.5}
+.export-location button {color:var(--green)}
 #deskPreview{display:grid;place-items:center;min-height:110px;background:#777782 repeating-linear-gradient(45deg,#777782 0 10px,#888896 10px 20px);border-radius:8px;overflow:hidden}
 #deskSwatch{width:100%;text-align:center;padding:9px;line-height:1.25;text-shadow:-1px -1px #202027,1px -1px #202027,-1px 1px #202027,1px 1px #202027}#deskSwatch>*{display:block}#deskSwatch small{font-size:.57em}#deskSwatch span{font-size:.62em}
 #segmentDialog{width:min(600px,90vw)}#segmentForm label{display:block;color:var(--muted);font-weight:550}#segmentForm input{font-size:17px;padding:10px}

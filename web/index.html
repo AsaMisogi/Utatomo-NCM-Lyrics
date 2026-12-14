@@ -113,6 +113,7 @@
         <div class="status-head"><h2 id="statusTitle">播放信息</h2>
           <button class="icon-button small" aria-label="关闭播放信息" popovertarget="sessionStatus" popovertargetaction="hide">×</button></div>
         <dl><dt>连接方式</dt><dd id="connection" class="connection"><span class="status-dot"></span><span id="connectionLabel">等待网易云播放</span></dd>
+          <dt id="creditLabel" hidden>谱面署名</dt><dd id="lyricCredit" hidden></dd>
           <dt>歌词来源</dt><dd id="lyricSource">等待加载歌词</dd>
           <dt>时间轴与注音</dt><dd id="timingHint">等待时间轴</dd>
           <dt>当前句</dt><dd id="lyricCounter">— / —</dd></dl>
@@ -124,9 +125,9 @@
       <header class="score-bar">
         <h1>练唱谱</h1>
         <div class="display-switches" role="group" aria-label="歌词显示与查词">
-          <label title="显示原文上方的注音"><input id="rubyToggle" type="checkbox" aria-label="显示原文上方的注音" checked /><span>注音</span></label>
+          <label title="在原文上方显示假名、英语音标或粤拼"><input id="rubyToggle" type="checkbox" title="显示假名、英语音标或粤拼，可与罗马音同时开启" aria-label="显示假名、英语音标或粤拼，可与罗马音同时开启" checked /><span>注音</span></label>
           <label title="显示中文译文"><input id="translationToggle" type="checkbox" aria-label="显示中文译文" checked /><span>译文</span></label>
-          <label title="日语注音切换为罗马音"><input id="romajiToggle" type="checkbox" aria-label="日语注音切换为罗马音" /><span>罗马音</span></label>
+          <label title="显示日语罗马音"><input id="romajiToggle" type="checkbox" title="显示日语罗马音，同时开启注音时排在原文下方" aria-label="显示日语罗马音，同时开启注音时排在原文下方" /><span>罗马音</span></label>
           <label title="为中文原文显示粤拼"><input id="cantoneseToggle" type="checkbox" aria-label="为中文原文显示粤拼" /><span>粤拼</span></label>
           <label title="点击歌词里的词，查看释义或手动修正注音"><input id="dictionaryToggle" type="checkbox" aria-label="点击歌词里的词，查看释义或手动修正注音" /><span><svg aria-hidden="true"><use href="#i-book" /></svg>查词与修正注音</span></label>
         </div>
@@ -144,6 +145,11 @@
         <button id="importTranslation" class="nav-item"><svg><use href="#i-book"/></svg>导入译文</button><button id="translate" class="nav-item">补充中文机译</button></div>
         <button id="segmentsOpen" class="sr-only" tabindex="-1">编辑当前句</button>
       </header>
+      <div id="crashNotice" role="status" hidden>
+        <span id="crashMessage"></span>
+        <button id="tryRenderMode" class="outline-button"></button>
+        <button id="dismissCrash" class="text-button">知道了</button>
+      </div>
       <div id="versionsGroup" hidden>
       <section class="reading-toolbar" aria-label="歌词版本与跟随设置">
         <label>歌曲版本 <select id="songVersion" aria-label="歌曲歌词版本" disabled><option>等待匹配</option></select></label>
@@ -312,7 +318,7 @@
               aria-label="后退 0.1 秒"
             >
               −</button
-            ><span>微调 0.1 秒</span
+            ><span id="nudgeLabel">微调 0.1 秒</span
             ><button
               id="nudgeForward"
               title="前进 0.1 秒；Shift 为 0.01 秒"
@@ -363,6 +369,16 @@
 <div class="pref-layout"><nav class="pref-nav" aria-label="设置分类"><button data-pref="practice" aria-pressed="true">阅读与播放</button><button data-pref="theme" aria-pressed="false">主题配色</button><button data-pref="desktop" aria-pressed="false">桌面歌词</button><button data-pref="system" aria-pressed="false">启动与备份</button><button data-pref="client" aria-pressed="false">连接与更新</button></nav><div class="pref-body"><section id="pref-practice"><h3>阅读与播放</h3><label class="setting-row"><span>点击歌词后立即播放</span><input id="playOnLyricSeek" type="checkbox" checked /></label>
       <label class="setting-row"><span>浏览其他歌词后，4 秒自动回到当前句</span><input id="resumeAfterBrowse" type="checkbox" /></label>
       <p class="muted">手动浏览后，点「回到当前歌词」可立即恢复跟随。</p>
+      <div class="setting-row nudge-setting">
+        <label for="nudgeStep">快进 / 后退微调步长</label>
+        <select id="nudgeStep" aria-describedby="nudgeHint">
+          <option value="50">0.05 秒</option><option value="100" selected>0.1 秒（默认）</option>
+          <option value="500">0.5 秒</option><option value="1000">1 秒</option>
+          <option value="3000">3 秒</option><option value="custom">自定义</option>
+        </select>
+        <label id="nudgeCustomRow" hidden><input id="nudgeCustom" type="number" min="0.01" max="60" step="0.001" required aria-label="自定义微调秒数" aria-describedby="nudgeHint" /> 秒</label>
+      </div>
+      <p id="nudgeHint"></p>
       <label class="setting-row"><span>笔记标签位置</span><select id="notePosition"><option value="below">歌词下方</option><option value="above">歌词上方</option></select></label>
       <label class="setting-row"><span>笔记只显示图标，悬停时展开</span><input id="compactNotes" type="checkbox"></label>
       <label class="setting-row lyric-font-setting" for="lyricFont"><span>歌词文本字体</span><select id="lyricFont" aria-describedby="lyricFontHint"><option value="">默认 · 统一黑体</option></select></label>
@@ -394,11 +410,23 @@
           value="80"
         /><output id="volumeLabel">80%</output></label
       >
-      <p class="muted">
-        <span id="displayInfo">刷新率跟随显示设备；播放时无固定 60 帧上限。</span><br />
-        按住 Shift 再按 ← / →，以 10 毫秒微调。普通 LRC
-        的行内着色按时间估算；YRC 使用原始逐字时间。
-      </p>
+      <p class="muted">普通 LRC 的行内着色按时间估算；YRC 使用原始逐字时间。</p>
+      <section class="render-setting" aria-labelledby="renderTitle">
+        <label class="setting-row"><strong id="renderTitle">图形渲染</strong>
+          <select id="renderMode" aria-describedby="renderHint displayInfo">
+            <option value="auto">自动（推荐）</option>
+            <option value="standard">标准硬件加速</option>
+            <option value="compat">兼容渲染 · 关闭 GPU 光栅化</option>
+            <option value="software">软件渲染 · 关闭 GPU</option>
+          </select>
+        </label>
+        <p id="displayInfo">正在读取屏幕与渲染信息…</p>
+        <p id="renderHint">播放歌词时如遇闪退、白屏或画面异常，建议切换「兼容渲染」。更改后重启咏伴生效。</p>
+        <p id="softwareHint" hidden>软件渲染可能增加 CPU 占用，流畅度略降。</p>
+        <div class="render-result"><span id="renderFeedback" role="status"></span>
+          <button id="restartApp" class="primary-button" hidden>立即重启生效</button>
+        </div>
+      </section>
 </section><section id="pref-theme" hidden><h3>主题配色</h3>
         <div class="theme-preview"><div id="themeSample"></div><strong><em>朝の</em>光を追いかけて</strong><span>追逐清晨的阳光</span></div>
         <label class="setting-row">色板<select id="themePreset"><option value="studio">紫灰</option><option value="tide">海雾</option><option value="amber">琥珀</option><option value="custom">自定义</option></select></label>
@@ -426,6 +454,12 @@
         <p id="clientDirectorySummary" class="client-directory">尚未设置</p>
         <p class="muted">连接客户端时使用此目录。保存新路径后，下次连接生效。</p>
       </section>
+      <section aria-labelledby="diagnosticTitle">
+        <div class="setting-row"><strong id="diagnosticTitle">本机诊断</strong></div>
+        <p>脱敏报告不含个人路径、歌名或账户信息。反馈问题时请分享报告，原始日志仅供本机排查。</p>
+        <div class="practice-actions"><button id="exportDiagnostics">导出诊断报告…</button><button id="openLogsDir">打开日志目录</button></div>
+        <p id="diagnosticFeedback" role="status"></p>
+      </section>
       </section></div></div>
     </dialog>
     <dialog id="pasteDialog" aria-labelledby="pasteTitle"><form id="pasteForm"><div class="modal-title"><h2 id="pasteTitle">粘贴歌词</h2><button type="button" class="close-dialog icon-button" aria-label="关闭">×</button></div><label for="pasteText">每行一句；已有假名可写成 光（ひかり）。</label><textarea id="pasteText" rows="9" required placeholder="朝の光（ひかり）を追いかけて"></textarea><p class="muted">保留 LRC 时间标签即可跟随播放。纯文本可逐行阅读。</p><p id="pasteError" role="alert"></p><button class="primary-button">导入并注音</button></form></dialog>
@@ -445,7 +479,11 @@
         <label><input type="radio" name="scope" id="exportExcerpt"> 节选几句</label>
         <div id="exportRange" hidden><label>从<select id="exportFirst"></select></label><label>到<select id="exportLast"></select></label></div>
       </fieldset>
-      <p id="exportHint" class="muted"></p><p id="exportError" role="alert"></p>
+      <p id="exportHint" class="muted"></p>
+      <div class="export-location"><span>默认导出位置</span><button id="resetExportDir" type="button" class="text-button">恢复默认目录</button>
+        <span id="exportDir" role="status"></span>
+      </div>
+      <p id="exportError" role="alert"></p>
       <div class="dialog-actions"><span id="exportCount" role="status"></span><button type="button" class="outline-button close-dialog">取消</button><button id="exportSave" class="primary-button">选择保存位置…</button></div>
     </form></dialog>
     <div id="lineMenu" popover role="menu" aria-label="本句操作">
@@ -589,12 +627,12 @@
         <h3>精细定位</h3>
         <p>
           点击歌词默认跳到句首并播放，可在「设置」关闭自动播放。手动浏览默认持续停留，点击「回到当前歌词」恢复跟随；设置中可开启 4 秒自动返回。注音、译文、罗马音、粤拼与词典在「练唱谱」旁直接切换；来源和时间轴说明见左栏「播放信息」。按 L 开启单句循环。按 [ 设置 A 点，按 ] 设置 B 点。←
-          / → 调整 0.1 秒，Shift + ← / → 调整 0.01 秒，↑ / ↓ 切换歌词行。
+          / → 按设置的步长微调（默认 0.1 秒），按住 Shift 缩小到十分之一，↑ / ↓ 切换歌词行。
         </p>
         <h3>读懂歌词</h3>
         <p>点「日语字典」，离线查「生」的训读、音读，或查「明日」有哪些读法。也能用假名（あす）或罗马音（asu）反查。点读音复制平假名；从编辑器打开时，点读音填回草稿，确认后再保存。</p>
         <p>
-          「日语罗马音」默认关闭，开启后日语假名注音改为罗马音，纯假名词也显示罗马音；英语音标不变。开关自动保存，注音总开关仍可隐藏所有注音。勾选词典模式，点击词汇查看释义。Shift +
+          「注音」和「罗马音」可以单独打开。两项都开时，假名在原文上方，日语罗马音在下方。按住 Alt 点击词语或读音，可直接修改该词的读音。勾选查词后，点击词汇查看释义。Shift +
           点击歌词仍可跳转。日语读法使用词法分析，英文为美式宽式音标；特殊唱法可在词典面板修正。
         </p>
         <p>「中文粤拼」默认关闭，开启后中文原文上方显示带 1–6 声调数字的粤语读音（例如 ngo5），支持简繁体。中文译文不注音；日语和英语沿用各自读法。在词典模式点击汉字可比较候选或修正粤拼。</p>

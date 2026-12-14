@@ -1,10 +1,27 @@
 # Windows x64 portable distribution. Runtime DLLs remain separate and replaceable.
 from pathlib import Path
+import ast
 import PySide6
 import sys
 from PyInstaller.utils.hooks import collect_all, collect_submodules
+from PyInstaller.utils.win32 import versioninfo as vi
 
 root = Path(SPECPATH)
+# 版本唯一来源是包入口；只读字面量，不执行应用代码或导入 WebEngine。
+package = ast.parse((root / "utatomo/__init__.py").read_text(encoding="utf-8"))
+version = next(ast.literal_eval(node.value) for node in package.body if isinstance(node, ast.Assign)
+               and any(isinstance(t, ast.Name) and t.id == "__version__" for t in node.targets))
+numbers = (*map(int, version.split(".")), 0)
+if len(numbers) != 4 or not all(0 <= n <= 65535 for n in numbers):
+    raise ValueError("Windows 版本资源需要三段有效版本号")
+version_text = ".".join(map(str, numbers))
+fields = dict(FileVersion=version_text, ProductVersion=version_text, ProductName="Utatomo",
+              FileDescription="咏伴 · 歌词练唱助手", CompanyName="ASOGI",
+              InternalName="Utatomo", OriginalFilename="Utatomo.exe")
+version_resource = vi.VSVersionInfo(
+    ffi=vi.FixedFileInfo(filevers=numbers, prodvers=numbers),
+    kids=[vi.StringFileInfo([vi.StringTable("080404B0", [vi.StringStruct(k, v) for k, v in fields.items()])]),
+          vi.VarFileInfo([vi.VarStruct("Translation", [0x0804, 1200])])])
 datas = [(str(root / name), name) for name in ("web", "samples")]
 datas += [(str(root / "assets" / name), "assets") for name in
           ("icon.svg", "icon.ico", "landscape.svg", "sleeve.svg", "wechat-appreciation.png",
@@ -45,6 +62,7 @@ for dll in qt_dir.glob("*140*.dll"):
     a.binaries.append((dll.name, str(dll), "BINARY"))
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="Utatomo",
+          version=version_resource,
           icon=str(root / "assets/icon.ico"),
           debug=False, bootloader_ignore_signals=False, strip=False,
           upx=False, console=False)

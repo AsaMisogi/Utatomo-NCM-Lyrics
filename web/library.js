@@ -127,7 +127,16 @@ function renderLibraryTracks() {
       track.duration ? time(track.duration).slice(0, -4) : ""].filter(Boolean).join(" · ");
     text.append(title, subtitle);
     play.append(glyph, text); play.title = [track.title, track.artist, track.path || `网易云 ID ${track.songId}`].join("\n");
-    play.onclick = () => { libraryFeedback("正在打开：" + track.title); action("libraryPlay", {key: track.key}); };
+    play.onclick = () => {
+      // 只拦截已明确不支持按 ID 点播的客户端，且在点击时读取最新能力。
+      // 本地曲目、收藏和歌单编辑都不依赖网易云的播放能力。
+      if (track.source !== "local" && state.canPlaySong === false) {
+        libraryFeedback("旧版网易云暂不支持从曲库切歌，请在网易云中选择歌曲，咏伴会继续同步。");
+        return;
+      }
+      libraryFeedback("正在打开：" + track.title);
+      action("libraryPlay", {key: track.key});
+    };
     const source = document.createElement("span"); source.className = "source-badge";
     source.textContent = track.source === "local" ? "本地" : "网易云";
     const status = document.createElement("span"); status.className = "track-status";
@@ -174,14 +183,14 @@ function openPlaylistName(rename = false) {
   $("playlistNameTitle").textContent = rename ? "重命名歌单" : "新建歌单";
   $("playlistNameInput").value = rename ? libraryUI.data.playlists.find(p => p.id === libraryUI.renameId)?.name || "" : "";
   $("playlistNameError").hidden = true; $("savePlaylistName").disabled = false;
-  $("playlistNameDialog").showModal(); $("playlistNameInput").focus();
+  showDialog($("playlistNameDialog")); $("playlistNameInput").focus();
 }
 function openPlaylistPicker(track, current = false) {
   libraryUI.pickedTrack = track;
   libraryUI.pickingCurrent = current;
   $("playlistPickerTrack").textContent = track.title;
   $("playlistPickerFeedback").hidden = true;
-  renderPlaylistPicker(); $("playlistPickerDialog").showModal();
+  renderPlaylistPicker(); showDialog($("playlistPickerDialog"));
 }
 function renderPlaylistPicker() {
   $("playlistPickerList").replaceChildren(...libraryUI.data.playlists.map(item => {
@@ -198,7 +207,7 @@ function openLibraryConfirm(title, description, name, value) {
   $("libraryConfirmDescription").textContent = description;
   $("libraryConfirmAction").textContent = "确认";
   $("libraryConfirmAction").disabled = false; $("libraryConfirmError").hidden = true;
-  $("libraryConfirmDialog").showModal();
+  showDialog($("libraryConfirmDialog"));
 }
 function confirmTrackRemoval(track) {
   const view = libraryUI.options.view;
@@ -314,7 +323,7 @@ $("playlistCurrent").onclick = () => {
 $("libraryConnectCloud").onclick = () => { $("libraryDialog").close(); action("connectCloud"); };
 $("addCloudTrack").onclick = () => {
   $("cloudAddResults").replaceChildren(); $("cloudAddFeedback").textContent = "加入本地曲库收藏，不修改网易云账号歌单。";
-  $("cloudAddSearch").disabled = false; $("cloudAddDialog").showModal(); $("cloudAddInput").focus();
+  $("cloudAddSearch").disabled = false; showDialog($("cloudAddDialog")); $("cloudAddInput").focus();
 };
 $("cloudAddForm").onsubmit = event => {
   event.preventDefault(); if ($("cloudAddSearch").disabled) return;

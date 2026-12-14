@@ -35,7 +35,21 @@ def edit_fields(line, value):
         system = value.get("readingSystem", "default")
         if system not in ("default", "jyutping"):
             raise ValueError("请选择日语 / 英语或粤语注音。")
-        parts = _read_parts(value["parts"], system)
+        parts = _read_parts(value["parts"])
+        # 逐词编辑器的语言开关来自“修改前”的行。改写成日语时，以新词面或
+        # 汉字的显式假名为准；没改语言的粤拼仍须严格验证声调，英语音标不参与判断。
+        if system == "jyutping" and any(
+            KANA.search(p["text"]) or (HAN.search(p["text"]) and KANA.search(p.get("reading", "")))
+            for p in parts
+        ):
+            system = "default"
+        if system == "jyutping":
+            for part in parts:
+                if HAN.search(part["text"]) and part.get("reading"):
+                    reading = " ".join(part["reading"].lower().split())
+                    if not re.fullmatch(r"[a-z]+[1-6](?: [a-z]+[1-6])*", reading):
+                        raise ValueError(f"「{part['text']}」的粤拼请使用字母和 1–6 声调数字，例如 ngo5。")
+                    part["reading"] = reading
         text = "".join(p["text"] for p in parts)
         cuts = value.get("cuts", [])
         if (not isinstance(cuts, list) or any(type(c) is not int or not 0 < c < len(text) for c in cuts)
@@ -54,7 +68,7 @@ def edit_fields(line, value):
     return fields
 
 
-def _read_parts(raw, system):
+def _read_parts(raw):
     """仅存用户输入和原词索引。reading 缺省沿用原词，显式空串则撤销旧版位置修正。"""
     if not isinstance(raw, list) or len(raw) > 2000:
         raise ValueError("每句最多 2000 字。")
@@ -75,11 +89,6 @@ def _read_parts(raw, system):
             if not isinstance(text, str) or len(text) > 2000 or len(text.splitlines()) > 1:
                 raise ValueError("每个词的注音最多 2000 字，不能换行。")
             part[key] = text.strip()
-        if system == "jyutping" and HAN.search(part["text"]) and part.get("reading"):
-            reading = " ".join(part["reading"].lower().split())
-            if not re.fullmatch(r"[a-z]+[1-6](?: [a-z]+[1-6])*", reading):
-                raise ValueError(f"「{part['text']}」的粤拼请使用字母和 1–6 声调数字，例如 ngo5。")
-            part["reading"] = reading
         parts.append(part)
     return parts
 
@@ -114,6 +123,8 @@ def apply_text(line, fields):
     if edit or fields.get("clearText") or fields.get("parts"):
         result["editSource"] = {k: v for k, v in source.items() if k not in ("segments", "breaks")}
     if result["text"] != plain:
+        if KANA.search(plain) and result.get("language") == "zh":
+            result["language"] = "ja"
         for key in (
             "tokens",
             "cantoneseTokens",
@@ -185,6 +196,8 @@ def annotate_edit(annotator, line, scope):
                 token.update(reading=part["reading"], source="本句用户校正", readingConflict=False)
             elif "beforeCorrection" in token:
                 token.update(token["beforeCorrection"])
+        if not yue and HAN.search(text) and KANA.search(part.get("reading", "")):
+            token.update(language="ja", readingSystem="default")
         if token["language"] == "ja":
             if part.get("roman"):
                 token["manualRomaji"] = part["roman"]

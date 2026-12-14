@@ -19,45 +19,33 @@ import tempfile
 import time
 from pathlib import Path
 
-# Qt WebEngine 的部分 Windows 版本使用固定 60 Hz begin-frame 限制。
-# 在初始化 Chromium 前去除该上限；保留硬件加速与操作系统合成。
-# 排障时可设 UTATOMO_SYSTEM_VSYNC=1 恢复引擎默认值。
-chromium_flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
-if os.environ.get("UTATOMO_SYSTEM_VSYNC") != "1" and "--disable-frame-rate-limit" not in chromium_flags:
-    chromium_flags += " --disable-frame-rate-limit"
-# 使用随引擎发布的 Fluent 滑块：保留系统命中宽度和合成器拖动，字形与主题交给平台。
-# 若启动者已指定 Chromium 的功能列表，沿用其选择，不用第二个同名参数覆盖它。
-if sys.platform == "win32" and "--enable-features" not in chromium_flags and "FluentScrollbar" not in chromium_flags:
-    chromium_flags += " --enable-features=FluentScrollbar"
-if chromium_flags:
-    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = chromium_flags.strip()
+import psutil
+import shiboken6
+
+from . import diagnostics
+from .rendering import RenderSession, validate_mode
+from .windows_job import install_job, start_independent
+from .client import UNSUPPORTED
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Slot, QLockFile, Qt, QSaveFile, QIODevice
 from PySide6.QtGui import QDesktopServices, QIcon, QFontDatabase
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWebChannel import QWebChannel
-from PySide6.QtWebEngineCore import (
-    QWebEnginePage,
-    QWebEngineSettings,
-    QWebEngineProfile,
-)
-from .scroll_input import PracticeWebView
-from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
+from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow as QMainWindow, QMessageBox
 
 from .line_edits import apply_text, annotate_edit, edit_fields
 from .lyric_export import FORMATS, capture_score, build_export
 from .desktop import MainWindow, Desktop, startup
 from .portable_updates import PortableUpdates
-from .profile import apply_pending, export_backup, stage_backup, read_map, write_map
-from PySide6.QtWidgets import QMessageBox
+from .profile import apply_pending, export_backup, stage_backup, read_map, write_map, probe_writable, update_settings
 from .language import Annotator
 from .lyrics import align_translation, align_pronunciation, parse_lyrics, read_text
-from .media import CloudMedia
+from .media import CloudMedia, target
 from .services import Services
 from .matching import rank_songs, normalize
 from . import __version__
 from .updates import check_update, REPOSITORY_URL, RELEASES_URL
-from .client_launcher import ClientSettings, prepare_client, launch_client, play_cloud_song
+from .client_launcher import ClientSettings, client_executable, prepare_client, launch_client, play_cloud_song
 from .library import LibraryStore, local_track, cloud_track
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -66,40 +54,27 @@ DATA = WRITABLE_ROOT / "data"
 LOG = logging.getLogger(__name__)
 
 
-class LocalPage(QWebEnginePage):
-    """桥接只给项目的本地界面使用；外部网页一律交给系统浏览器。"""
-
-    def __init__(self, *args):
-        super().__init__(*args)
-        # Qt WebEngine 默认关闭原生平滑滚动。由 Chromium 处理物理滚轮的插值，
-        # 输入单位由 PracticeWebView 校准；页面不截断滚轮，也不叠加自己的惯性。
-        self.settings().setAttribute(QWebEngineSettings.WebAttribute.ScrollAnimatorEnabled, True)
-
-    def acceptNavigationRequest(self, url, navigation_type, is_main_frame):
-        if (
-            url.isLocalFile()
-            and Path(url.toLocalFile()).resolve() == ROOT / "web" / "index.html"
-        ):
-            return True
-        if (
-            url.scheme() == "https"
-            and navigation_type
-            == QWebEnginePage.NavigationType.NavigationTypeLinkClicked
-        ):
-            QDesktopServices.openUrl(url)
-        return False
-
-    def javaScriptConsoleMessage(self, level, message, line, source):
-        LOG.info("界面 %s:%s %s", Path(source).name, line, message)
+def __getattr__(name):
+    # 既有离线验收脚本仍可 from utatomo.app import LocalPage, PracticeWebView。
+    # 单独导入 Bridge 不会触碰 WebEngine，也不会污染启动者的 Chromium 参数。
+    if name in ("LocalPage", "PracticeWebView"):
+        from . import scroll_input
+        return getattr(scroll_input, name)
+    raise AttributeError(name)
 
 
 class Bridge(QObject):
     event = Signal(str, str)
     incoming = Signal(str, object)
 
-    def __init__(self, window):
+    def __init__(self, window, render_session=None):
         super().__init__(window)
         self.window = window
+        self.render_session = render_session
+        self.recovery = None
+        self.restart_child = None
+        self.lyric_info = {}
+        self.direct_search = None
         self.mode = "cloud"
         self.generation = 0
         self.score_generation = 0
@@ -117,6 +92,8 @@ class Bridge(QObject):
         self.ready = False
         self.loop_region = None
         self.last_loop_seek = 0
+        self.loop_pending = None
+        self.loop_failures = self.loop_request = 0
         self.lyric_offset = 0
         self.audio_path = None
         self.last_history_key = ""
@@ -155,7 +132,7 @@ class Bridge(QObject):
         self.update_manual = False
         self.update_url = ""
         self.closing = False
-        self.practice = read_map(DATA / "practice.json")
+        self.practice = read_map(DATA / "practice.json", recover=True)
         self.desktop = None
         self.annotator = None
         self.pending = []
@@ -180,7 +157,8 @@ class Bridge(QObject):
             )
         )
         self.player.mediaStatusChanged.connect(self._media_status)
-        self.cloud = CloudMedia(lambda kind, payload: self.incoming.emit(kind, payload))
+        # 验收只播临时本地示例，完全不探测用户客户端。
+        self.cloud = None if "--smoke-test" in sys.argv else CloudMedia(self._incoming)
         self.timer = QTimer(self)
         self.timer.setInterval(20)
         self.timer.timeout.connect(self._tick)
@@ -188,11 +166,22 @@ class Bridge(QObject):
         self.last_state_time = 0
         self.last_local_sample = None
 
+    def _incoming(self, kind, data):
+        if not self.closing:
+            self.incoming.emit(kind, data)
+
     def send(self, kind: str, data):
-        if self.ready:
+        if self.ready and not self.closing:
+            if kind in ("loop", "mode", "cloud", "playback") or (kind == "error" and data.get("operation") == "loop"):
+                data = dict(data, loopMinMs=self._loop_minimum())
+            if kind == "cloud":
+                data["clientVersion"] = self.client_settings.version
             if kind in ("lyrics", "segmentsSaved"):
                 self.score_generation = self.generation
                 data = dict(data, generation=self.generation)
+            if kind == "lyrics":
+                # 手选的歌词可能与正在播放的音频不同；署名随可见谱面一起更新。
+                data["lyricCredit"] = self.lyric_credit
             self.event.emit(kind, json.dumps(data, ensure_ascii=False))
 
     def _work(self, pool, kind, function, generation=None, extra=None):
@@ -204,6 +193,8 @@ class Bridge(QObject):
             self.pending.append(future)
 
         def completed(task):
+            if getattr(self, "closing", False):
+                return
             try:
                 self.incoming.emit(
                     "result",
@@ -245,17 +236,23 @@ class Bridge(QObject):
     @Slot(bool, str, str)
     def setFrameTheme(self, dark, background, text):
         """网页和原生标题栏使用同一色板，不写第二份主题配置。"""
+        if self.closing:
+            return
         from .window_frame import apply_frame_theme
         apply_frame_theme(self.window, dark, background, text)
 
     @Slot()
     def initialize(self):
+        if getattr(self, "closing", False):
+            return
         self.ready = True
+        if getattr(self, "recovery", None):
+            self.recovery.ready()
         self.last_local_sample = None
         if getattr(self,"desktop",None):
             self.desktop.report()
         if (DATA/"restored-display.json").exists():
-            restored=read_map(DATA/"restored-display.json")
+            restored=read_map(DATA/"restored-display.json", recover=True)
             if type(restored.get("startup")) is bool: startup(restored.pop("startup"))
             self.send("restoreDisplay", restored)
         self.send("mode", {"mode": self.mode})
@@ -265,20 +262,26 @@ class Bridge(QObject):
         self.send("clientStatus", {"busy": self.client_busy})
         self._send_versions()
         if self.lines:
-            self.send("lyrics", {"lines": self.lines})
+            self.send("lyrics", {"lines": self.lines, **self.lyric_info})
+        if getattr(self, "render_session", None):
+            self.report_display()
+            self.send("loop", dict(enabled=self.loop_region is not None, region=self.loop_region))
+            self.send("practiceState", dict(lyricOffset=self.lyric_offset, lyricCredit=self.lyric_credit,
+                                            loopRegion=self.loop_region, loopMinMs=self._loop_minimum()))
+            if self.mode == "local":
+                self.send("playback", self._local_sample())
+            if self.client_confirmation:
+                self._confirm_client_restart(self.client_confirmation)
         LOG.info("界面已连接；数据目录：%s", DATA)
         self.send("appVersion", {"version": __version__})
         if getattr(self, "portable", None):
             self.portable.report()
             # 只有新版页面完成 WebChannel 握手才给助手回执；文件名只允许本目录的更新任务。
-            if "--updated" in sys.argv:
-                args = sys.argv[sys.argv.index("--updated") + 1:]
-                if args and re.fullmatch(r"\.utatomo-update-[a-zA-Z0-9_-]+", args[0]):
-                    job = WRITABLE_ROOT / args[0]
-                    if (job / "version").is_file() and (job / "version").read_text(encoding="utf8") == __version__:
-                        ack = job / "started.tmp"
-                        ack.write_text(__version__, encoding="utf8")
-                        ack.replace(job / "started")
+            ack = update_receipt()
+            if ack and not ack.exists():
+                temp = ack.with_suffix(".tmp")
+                temp.write_text(__version__, encoding="utf8")
+                temp.replace(ack)
         # Qt 提供本机可用字体族，前端不扫描文件或请求联网字体。
         self.send("lyricFonts", {"families": QFontDatabase.families()})
         self._send_library()
@@ -286,6 +289,29 @@ class Bridge(QObject):
         if not self.update_started and "--smoke-test" not in sys.argv:
             self.update_started = True
             self._check_update(manual=False)
+
+    def _display_info(self):
+        handle = self.window.windowHandle()
+        screen = handle.screen() if handle else None
+        rate = screen.refreshRate() if screen else 60
+        return dict(self.render_session.info, refreshRate=round(rate or 60, 2))
+
+    def report_display(self, *_):
+        self.send("displayInfo", self._display_info())
+
+    def _restart(self, mode=None):
+        if self.restart_child or self.closing:
+            return
+        args = [a for a in sys.argv[1:] if not a.startswith("--render-mode=") and a != "--wait-for-lock"]
+        if mode is not None:
+            args.append("--render-mode=" + validate_mode(mode))
+        entry = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, str(ROOT / "main.py")]
+        # 新实例先等待本实例正常收尾释放锁；启动失败则原实例连同锁一起保留。
+        child = start_independent([*entry, *args, "--wait-for-lock"], cwd=WRITABLE_ROOT, restart=True)
+        if child.poll() is not None:
+            raise ValueError("新实例未能启动，已保留当前窗口。")
+        self.restart_child = child
+        QApplication.exit(0)
 
     def _check_update(self, manual=True):
         """合并重复点击；手动加入启动检查时，仍显示这次检查的完整结果。"""
@@ -316,6 +342,8 @@ class Bridge(QObject):
 
     @Slot(str, str)
     def action(self, name, raw):
+        if self.closing:
+            return
         try:
             value = json.loads(raw or "null")
             self._action(name, value)
@@ -331,7 +359,27 @@ class Bridge(QObject):
             self.send(kind, {"message": str(exc), "operation": name})
 
     def _action(self, name, value):
-        if name == "desktopOption":
+        if name == "setRenderMode":
+            self.render_session.save(value)
+            self.report_display()
+            self.send("renderModeSaved", {"renderMode": value, "restartRequired": True})
+        elif name == "restartApp":
+            self._restart(value)
+        elif name == "openLogsDir":
+            open_logs()
+        elif name == "jsError":
+            diagnostics.js_error(value)
+        elif name in ("getDiagnostics", "exportDiagnostics"):
+            report = diagnostics.report({**self._display_info(), **self.render_session.state},
+                                        self.cloud.diagnose() if self.cloud else {}, self.client_settings.version)
+            if name == "getDiagnostics":
+                self.send("diagnostics", report)
+            else:
+                path, _ = QFileDialog.getSaveFileName(self.window, "导出脱敏诊断", "Utatomo-diagnostics.json", "JSON (*.json)")
+                if path:
+                    write_map(Path(path), report)
+                    self.send("notice", {"message": "已导出脱敏诊断。", "operation": name})
+        elif name == "desktopOption":
             try:
                 self.desktop.change(value[0], value[1])
             except Exception:
@@ -389,9 +437,13 @@ class Bridge(QObject):
             score = capture_score(self.lines, title, artist, duration or (
                 self.player.duration() if self.mode == "local" else 0))
             self.export_score = score
-            self.send("exportOpened", {"title": score.title, "lines": [r["text"] for r in score.lines],
+            self.send("exportOpened", {**self._export_location(),
+                                       "title": score.title, "lines": [r["text"] for r in score.lines],
                                        "hasNotes": any(r["segments"].get("notes") for r in score.lines),
                                        "timed": all(r["start"] is not None for r in score.lines)})
+        elif name == "resetExportDir":
+            update_settings(DATA / "settings.json", exportDir="")
+            self.send("exportLocation", self._export_location())
         elif name == "closeLyricExport":
             self.export_score = None
         elif name == "saveLyricExport":
@@ -443,6 +495,8 @@ class Bridge(QObject):
                 return
             if self.mode == "local":
                 self.player.pause()
+            elif self.cloud:
+                self.cloud.clear_commands()
             self.cloud_play_request = None
             self.mode = value
             self._clear_track()
@@ -499,7 +553,7 @@ class Bridge(QObject):
             self._play_chime()
         elif name == "toggle":
             if self.mode == "cloud":
-                self.cloud.command("toggle")
+                self.cloud.command("toggle", source=self.cloud_state)
             elif self.player.source().isEmpty():
                 raise ValueError("请先打开本地音频。")
             elif self.player.isPlaying():
@@ -520,7 +574,7 @@ class Bridge(QObject):
             if not 0.5 <= rate <= 1.5:
                 raise ValueError("播放速度范围为 0.5–1.5 倍。")
             if self.mode == "cloud":
-                self.cloud.command("rate", rate)
+                self.cloud.command("rate", rate, source=self.cloud_state)
             else:
                 self.player.setPlaybackRate(rate)
         elif name == "playerVolume":
@@ -544,21 +598,20 @@ class Bridge(QObject):
             self.audio.setVolume(max(0, min(1, float(value))))
         elif name == "loop":
             if value is None:
-                self.loop_region = None
+                self.loop_region = self.loop_pending = None
             else:
                 start, end = int(value[0]), int(value[1])
-                if start < 0 or end - start < 100:
-                    raise ValueError("循环范围至少为 100 毫秒。")
-                if self.mode == "cloud" and end - start < 800:
-                    raise ValueError("客户端同步循环至少为 0.8 秒；更短循环请用本地音频。")
+                minimum = self._loop_minimum()
+                if start < 0 or end - start < minimum:
+                    raise ValueError(f"当前播放来源循环至少为 {minimum} 毫秒。")
                 if self.mode == "cloud" and not self.cloud_state.get("canSeek"):
                     raise ValueError("网易云没有开放跳转，请使用本地模式进行循环。")
-                self.loop_region = (start, end)
                 self._seek(start)
-            self.send(
-                "loop",
-                {"enabled": self.loop_region is not None, "region": self.loop_region},
-            )
+                self.loop_region = (start, end)
+                self.loop_pending = None
+                self.loop_failures = 0
+                self.last_loop_seek = time.monotonic()
+            self.send("loop", {"enabled": self.loop_region is not None, "region": self.loop_region})
         elif name == "search":
             query = str(value).strip()
             if not query:
@@ -584,16 +637,19 @@ class Bridge(QObject):
             # 仅当客户端明确给出普通本地文件时，才可转入独立播放器。
             local = self.cloud_state.get("localAudio", "")
             if local and Path(local).is_file() and Path(local).suffix.lower() in (".mp3", ".flac", ".wav", ".m4a", ".ogg", ".aac"):
-                lines, metadata = self.lines, dict(self.metadata)
+                lines, metadata, credit = self.lines, dict(self.metadata), self.lyric_credit
                 position = self.cloud_state.get("position", 0)
                 self._open_audio(Path(local))
                 # _open_audio 可能触发同名歌词注音，作废该任务，保留用户当前版本。
                 self.generation += 1
-                self.lines, self.metadata = lines, metadata
+                # 切到独立播放器会清空曲目信息。恢复同一份谱面的署名和来源，
+                # 否则导出或渲染进程重载后会把手选版本误写成“练唱谱”。
+                self.lines, self.metadata, self.lyric_credit = lines, metadata, credit
+                self.lyric_info = {"source": "客户端本地音频"}
                 self.score_context = (self._reading_scope(), self.selected_version)
                 self.player.setPosition(int(position))
                 self.send("track", metadata)
-                self.send("lyrics", {"lines": lines, "source": "客户端本地音频"})
+                self.send("lyrics", {"lines": lines, **self.lyric_info})
             else:
                 self.send("notice", {"message": "当前音频由网易云直接播放，可在下方播放、暂停、跳转和循环。独立变速练唱可打开本地音频。"})
         elif name == "connectCloud":
@@ -733,6 +789,10 @@ class Bridge(QObject):
             future.cancel()  # 取消尚未开始的旧歌曲任务；已在途请求由 generation 隔离。
         self.generation += 1
         self.last_history_key = ""
+        self.direct_search = None
+        self.lyric_info = {}
+        self.lyric_credit = ("练唱谱", "", 0)
+        self.loop_pending = None
         self.lines = []
         self.loop_region = None
         self.lyric_offset = 0
@@ -746,11 +806,28 @@ class Bridge(QObject):
         self.send("loop", {"enabled": False})
         self.send("reset", {})
 
+    def _export_location(self):
+        """目录可能来自另一台电脑的备份，或位于已拔出的移动盘。只在导出时检查。"""
+        saved = read_map(DATA / "settings.json", recover=True).get("exportDir")
+        choices = []
+        if isinstance(saved, str) and saved and Path(saved).is_absolute():
+            choices.append(Path(saved))
+        if self.mode == "local" and self.audio_path:
+            choices.append(self.audio_path.parent)
+        for directory in choices:
+            try:
+                if directory.is_dir():
+                    return {"exportDir": str(directory), "hasExportDir": bool(saved)}
+            except (ValueError, OSError):
+                continue  # 不可访问的旧目录不应妨碍本次另存为。
+        return {"exportDir": str(WRITABLE_ROOT), "hasExportDir": bool(saved)}
+
     def _save_export(self, result):
         """保存窗口由用户决定目的地；取消可继续调选项，写入不完整时保留原文件。"""
         ext, stem, content = result
         label = "分页 PNG 图片压缩包" if ext == "zip" else FORMATS[ext]
-        path, _ = QFileDialog.getSaveFileName(self.window, "保存" + label, stem + "." + ext,
+        suggested = Path(self._export_location()["exportDir"]) / (stem + "." + ext)
+        path, _ = QFileDialog.getSaveFileName(self.window, "保存" + label, str(suggested),
                                                f"{label} (*.{ext})")
         if not path:
             self.send("exportCancelled", {})
@@ -759,7 +836,14 @@ class Bridge(QObject):
         if not dest.open(QIODevice.OpenModeFlag.WriteOnly) or dest.write(content) != len(content) or not dest.commit():
             self.send("error", {"operation": "saveLyricExport", "message": "未能保存：" + dest.errorString()})
             return
-        self.send("exportSaved", {"name": Path(path).name})
+        # 只有文件原子提交成功才改变偏好。此时即使偏好写入失败也不能报“导出失败”。
+        result = {"name": Path(path).name}
+        try:
+            update_settings(DATA / "settings.json", exportDir=str(Path(path).absolute().parent))
+        except OSError:
+            LOG.warning("导出成功，但无法保存导出目录", exc_info=True)
+            result["warning"] = "未能记住导出目录"
+        self.send("exportSaved", result)
 
     def _current_library_track(self):
         """永远取音频的身份，不使用 self.song_id（它可能只是手选歌词版本）。"""
@@ -888,6 +972,8 @@ class Bridge(QObject):
                 self._open_audio(Path(track["path"]))
                 self.player.play()
             else:
+                if self.cloud_state.get("transport") == "client" and self.cloud_state.get("canPlaySong") is False:
+                    raise ValueError(UNSUPPORTED)
                 if not track["songId"]:
                     raise ValueError("这条媒体记录没有歌曲 ID。请直连网易云后播放一次，或通过歌曲链接加入收藏。")
                 if not self.client_settings.confirmed:
@@ -898,8 +984,19 @@ class Bridge(QObject):
                 self.cloud_play_request = {"songId": track["songId"], "title": track["title"],
                                            "artist": track["artist"], "deadline": time.monotonic() + 15}
                 directory = self.client_settings.directory
-                self._work(self.launch_pool, "libraryPlay",
-                           lambda: play_cloud_song(directory, track["songId"]),
+                source = self.cloud_state
+
+                def play():
+                    if self.closing:
+                        return
+                    if source.get("transport") == "client":
+                        client_executable(directory)
+                        self.cloud.play_song(track["songId"], source)
+                    else:
+                        # 仍允许 0.12 的按需短连接：用户可能刚刚打开直连，还没收到第一帧。
+                        play_cloud_song(directory, track["songId"])
+
+                self._work(self.launch_pool, "libraryPlay", play,
                            extra={"songId": track["songId"]})
                 self.send("libraryNotice", {"message": "正在请求网易云播放：" + track["title"]})
                 return
@@ -927,6 +1024,7 @@ class Bridge(QObject):
 
     def _send_client_settings(self, setup=False, saved=False):
         self.send("clientSettings", {"directory": self.client_settings.directory,
+                                     "clientVersion": self.client_settings.version,
                                      "setup": setup, "saved": saved})
 
     def _confirm_client_restart(self, directory):
@@ -953,9 +1051,11 @@ class Bridge(QObject):
         if not path.is_file():
             raise ValueError("音频文件不存在。")
         self.cloud_play_request = None
+        if self.mode == "cloud" and self.cloud:
+            self.cloud.clear_commands()
         if self.mode == "cloud" and self.cloud_state.get("playing"):
             # 避免两个播放器同时发声；只在用户实际打开音频时暂停网易云。
-            self.cloud.command("pause")
+            self.cloud.command("pause", source=self.cloud_state)
         self.mode = "local"
         self._clear_track()
         self.audio_path = path
@@ -1101,7 +1201,38 @@ class Bridge(QObject):
             {"source": source, "timingIssues": issues or [], "credit": credit},
         )
 
-    def _fetch_lyrics(self, song_id, automatic=False):
+    def _start_cloud_lyrics(self):
+        meta = dict(self.metadata)
+        song_id = str(meta.get("songId") or "")
+        if not re.fullmatch(r"[1-9]\d{0,19}", song_id):
+            self._work(self.network_pool, "autoSearch", lambda: self._identify(meta), self.generation, meta)
+            return
+
+        # 直连 ID 已足够读缓存，不让队列或网络搜索挡在歌词之前。两个回调可能任意先后到达。
+        direct = dict(meta, id=song_id, fromQueue=True)
+        self.candidates = [direct]
+        ticket = self.direct_search = dict(song=direct)
+        self._fetch_lyrics(song_id, automatic=True, ticket=ticket)
+        self._work(self.network_pool, "directCandidates", lambda: self._identify(meta), extra=ticket)
+        self._work(self.network_pool, "cover", lambda: self.services.cover(song_id),
+                   extra={"identity": self.identity})
+
+    def _complete_direct(self, ticket):
+        if ticket is not self.direct_search or "candidates" not in ticket:
+            return
+        if "failure" in ticket:
+            if self.auto_candidates and not self.selected_version:
+                self._fetch_lyrics(str(self.auto_candidates.pop(0)["id"]), automatic=True)
+            elif not self.selected_version:
+                self.send("error", ticket["failure"])
+        elif "loaded" in ticket and ticket["loaded"] and len(ticket["candidates"]) > 1:
+            # 复用原有同录音、文本相似度、时间戳和读音核对；只对有疑点的原谱二次读取缓存。
+            song = ticket["song"]
+            self._work(self.network_pool, "verifiedLyrics",
+                       lambda: self.services.lyric_options(song["id"], ticket["candidates"], song), extra=ticket)
+
+    def _fetch_lyrics(self, song_id, automatic=False, ticket=None):
+        self.direct_search = ticket
         self.generation += 1
         self.song_id = song_id
         self.versions = []
@@ -1119,7 +1250,7 @@ class Bridge(QObject):
             "downloaded",
             lambda: self.services.lyric_options(song_id, candidates, selected),
             self.generation,
-            {"source": "网易云 · " + song_id, "automatic": automatic},
+            {"source": "网易云 · " + song_id, "automatic": automatic, "ticket": ticket},
         )
 
     def _send_versions(self):
@@ -1146,7 +1277,11 @@ class Bridge(QObject):
         if getattr(self, "closing", False):
             return
         if kind == "cloud":
+            changed = target(self.cloud_state) != target(payload)
             self.cloud_state = payload
+            if self.mode == "cloud" and changed and self.loop_region:
+                self.loop_region = self.loop_pending = None
+                self.send("loop", {"enabled": False})
             self.cloud_sample_time = time.monotonic()
             request = self.cloud_play_request
             if request and self.mode == "cloud" and payload.get("playing"):
@@ -1159,7 +1294,13 @@ class Bridge(QObject):
             if self.mode == "cloud":
                 self.send("cloud", payload)
                 if payload.get("connected"):
-                    if payload["identity"] != self.identity and payload.get("title"):
+                    if payload.get("idle") and self.identity:
+                        self.identity = ""
+                        self._clear_track()
+                        self.metadata = {"title": "等待网易云播放", "artist": "已连接客户端"}
+                        self.send("track", self.metadata)
+                        self._send_library()
+                    if payload.get("identity") != self.identity and payload.get("title"):
                         self.identity = payload["identity"]
                         self._clear_track()
                         self.metadata = {
@@ -1171,25 +1312,18 @@ class Bridge(QObject):
                         }
                         self.send("track", self.metadata)
                         self._send_library()
-                        if payload.get("songId"):
-                            # 封面按真实播放身份隔离，不受歌词版本 generation 变化影响。
-                            self._work(self.network_pool, "cover",
-                                       lambda song_id=str(payload["songId"]): self.services.cover(song_id),
-                                       extra={"identity": self.identity})
-                        self._work(
-                            self.network_pool,
-                            "autoSearch",
-                            lambda meta=dict(self.metadata): self._identify(meta),
-                            self.generation,
-                            dict(self.metadata),
-                        )
+                        self._start_cloud_lyrics()
                     if payload.get("playing"):
                         self._record_played()
                         self._check_loop(payload["position"])
         elif kind == "error":
-            self.loop_region = None
-            self.send("loop", {"enabled": False})
-            self.send(kind, payload)
+            if payload.get("target") and (self.mode != "cloud" or target(self.cloud_state) != payload["target"]):
+                return
+            if payload.get("loopRequest") is not None:
+                if self.loop_region and self.loop_pending and payload["loopRequest"] == self.loop_pending[0]:
+                    self._loop_failed()
+                return
+            self.send(kind, {"message": payload["message"]})
         elif kind == "result":
             if (
                 payload["generation"] is not None
@@ -1197,7 +1331,29 @@ class Bridge(QObject):
             ):
                 return
             task, data, extra = payload["kind"], payload["data"], payload["extra"] or {}
-            if task == "librarySearch":
+            if task == "directCandidates":
+                if extra is not self.direct_search:
+                    return
+                song = extra["song"]
+                self.candidates = rank_songs([song, *data], song["title"], song["artist"],
+                                             song.get("album", ""), song.get("duration", 0))
+                self.candidates.sort(key=lambda s: str(s["id"]) != song["id"])
+                extra["candidates"] = self.candidates
+                self.auto_candidates = self.candidates[1:3]
+                self._send_versions()
+                self._complete_direct(extra)
+            elif task == "verifiedLyrics":
+                if extra is not self.direct_search:
+                    return
+                saved = self._saved_versions()
+                self.versions = saved + [v for v in data if all(v["id"] != row["id"] for row in saved)]
+                # 歌词手选、编辑、翻译都会推进 generation。只补列表，不打断用户已经开始的练唱。
+                if (self.versions and self.generation == extra["generation"] and not self.loop_region
+                        and self.selected_version != self.versions[0]["id"]):
+                    self._select_version(self.versions[0]["id"])
+                else:
+                    self._send_versions()
+            elif task == "librarySearch":
                 self.send("librarySearch", {"songs": data, "query": extra.get("query", "")})
             elif task == "libraryResolve":
                 try:
@@ -1243,6 +1399,13 @@ class Bridge(QObject):
                     self.metadata["cover"] = data
                     self.send("cover", {"cover": data})
             elif task == "failure":
+                if data.get("task") == "verifiedLyrics":
+                    return  # 已展示原谱，不因后台候选不可用而报整首加载失败。
+                if data.get("task") == "downloaded" and extra.get("ticket") is not None:
+                    ticket = extra["ticket"]
+                    ticket["failure"] = data
+                    self._complete_direct(ticket)
+                    return
                 if data.get("task") == "lyricExport":
                     if self.export_score is extra["score"]:
                         self.send("error", dict(data, operation="saveLyricExport"))
@@ -1299,16 +1462,9 @@ class Bridge(QObject):
                 for i,line in enumerate(data):
                     line["segments"]=self.practice.get("segments",{}).get(self._segment_key(line,i),{})
                 self.lines = data
-                self.send(
-                    "lyrics",
-                    {
-                        "lines": data,
-                        "source": extra.get(
-                            "source", "中文机译" if task == "translated" else ""
-                        ),
-                        "timingIssues": extra.get("timingIssues", []),
-                    },
-                )
+                self.lyric_info = dict(source=extra.get("source", "中文机译" if task == "translated" else ""),
+                                       timingIssues=extra.get("timingIssues", []))
+                self.send("lyrics", {"lines": data, **self.lyric_info})
                 self.send("notice", {"message": f"已加载 {len(data)} 行歌词"})
             elif task == "downloaded":
                 saved=self._saved_versions()
@@ -1317,6 +1473,10 @@ class Bridge(QObject):
                     self._select_version(self.versions[0]["id"])
                 else:
                     self.send("error", {"message": "这份歌词没有可用文本，请切换其他歌曲版本。"})
+                ticket = extra.get("ticket")
+                if ticket is not None:
+                    ticket.update(loaded=bool(data and data[0].get("timingIssues")), generation=self.generation)
+                    self._complete_direct(ticket)
             elif task == "autoSearch":
                 if extra.get("songId"):
                     # 客户端当前 ID 比搜索评分更可靠，歌词切换不能改变真实播放身份。
@@ -1357,14 +1517,15 @@ class Bridge(QObject):
             elif task == "dictionary":
                 self.send("dictionary", {**data, "token": extra})
 
-    def _seek(self, position, play=False):
+    def _seek(self, position, play=False, loop_request=None):
         """歌词点击可请求跳转并播放；微调、循环和进度拖动保持原播放状态。"""
         LOG.info("%s 跳转 %.3f 秒", self.mode, position / 1000)
         if self.mode == "cloud":
             if not self.cloud_state.get("canSeek"):
                 raise ValueError("网易云当前未开放进度跳转。可在本地模式使用精细跳转。")
             self.cloud.command(
-                "seekAndPlay" if play else "seek", min(position, self.cloud_state.get("duration") or position)
+                "seekAndPlay" if play else "seek", min(position, self.cloud_state.get("duration") or position),
+                source=self.cloud_state, loop_request=loop_request,
             )
         else:
             if not self.player.isSeekable():
@@ -1382,24 +1543,63 @@ class Bridge(QObject):
                 return []
             raise
 
+    def _loop_minimum(self):
+        if self.mode == "local":
+            return 100
+        return 1200 if self.cloud_state.get("adapter") == "desktop2" else 800
+
+    def _loop_failed(self):
+        self.loop_pending = None
+        self.loop_failures += 1
+        if self.loop_failures >= 3:
+            self.loop_region = None
+            self.send("loop", {"enabled": False})
+            self.send("error", {"operation": "loop", "message": "网易云连续三次未确认回跳，已停止循环。可改用本地音频。"})
+
     def _check_loop(self, position):
-        cooldown = 0.02 if self.mode == "local" else 0.65
-        if (
-            self.loop_region
-            and position >= self.loop_region[1]
-            and time.monotonic() - self.last_loop_seek > cooldown
-        ):
-            self.last_loop_seek = time.monotonic()
-            self._seek(self.loop_region[0])
+        if not self.loop_region:
+            return
+        start, end = self.loop_region
+        now = time.monotonic()
+        if self.mode == "local":
+            if position >= end and now - self.last_loop_seek > .02:
+                self.last_loop_seek = now
+                self._seek(start)
+            return
+        if self.loop_pending:
+            # 指令被客户端接受不等于真的跳回了 A 点。只相信之后的播放快照。
+            if start - 500 <= position < end:
+                self.loop_pending = None
+                self.loop_failures = 0
+            elif now >= self.loop_pending[1]:
+                self._loop_failed()
+            return
+        if position >= end and now - self.last_loop_seek >= .65:
+            self.last_loop_seek = now
+            self.loop_request += 1
+            self.loop_pending = (self.loop_request, now + 1.6)
+            try:
+                self._seek(start, loop_request=self.loop_request)
+            except ValueError:
+                self._loop_failed()
 
     def _media_status(self, status):
-        if (
-            status == QMediaPlayer.MediaStatus.EndOfMedia
-            and self.loop_region
-            and self.mode == "local"
-        ):
-            self.player.setPosition(self.loop_region[0])
-            self.player.play()
+        if (status == QMediaPlayer.MediaStatus.EndOfMedia and self.loop_region
+                and self.mode == "local" and not self.closing):
+            generation, region = self.generation, self.loop_region
+
+            def replay():
+                if (not self.closing and self.mode == "local" and self.generation == generation
+                        and self.loop_region == region):
+                    self.player.setPosition(region[0])
+                    self.player.play()
+
+            QTimer.singleShot(0, replay)
+
+    def _local_sample(self):
+        return dict(position=self.player.position(), duration=self.player.duration(),
+                    playing=self.player.isPlaying(), rate=self.player.playbackRate(),
+                    canSeek=self.player.isSeekable(), canRate=True)
 
     def _tick(self):
         if self.desktop and not self.desktop.animation.isActive(): self.desktop.tick()
@@ -1412,9 +1612,7 @@ class Bridge(QObject):
                 self._check_loop(self.player.position())
             if time.monotonic() - self.last_state_time > 0.08:
                 self.last_state_time = time.monotonic()
-                sample = dict(position=self.player.position(), duration=self.player.duration(),
-                              playing=self.player.isPlaying(), rate=self.player.playbackRate(),
-                              canSeek=self.player.isSeekable(), canRate=True)
+                sample = self._local_sample()
                 # 暂停位置不变时不重复跨进程送同一包；恢复页面 / 切换来源会重发第一包。
                 if sample != self.last_local_sample:
                     self.last_local_sample = sample
@@ -1448,32 +1646,254 @@ class Bridge(QObject):
             self.send("error", {"message": "无法打开系统浏览器，请手动访问：" + url})
 
     def close(self):
+        if self.closing:
+            return
         self.closing = True
+        self.ready = False
         self.timer.stop()
         self.client_timer.stop()
         self.player.stop()
         if self.chime_player is not None:
             self.chime_player.stop()
-        self.cloud.close()
+        if self.desktop:
+            self.desktop.close()
+        if self.cloud:
+            self.cloud.close()
         self.language_pool.shutdown(wait=False, cancel_futures=True)
         self.network_pool.shutdown(wait=False, cancel_futures=True)
         if self.portable:
             self.portable.close()
         self.update_pool.shutdown(wait=False, cancel_futures=True)
         # 已确认重启必须完成「关闭 → 启动」，不能因主程序退出只执行前半步。
-        self.launch_pool.shutdown(wait=True, cancel_futures=True)
+        self.launch_pool.shutdown(wait=True, cancel_futures=False)
+        if self.recovery:
+            self.recovery.close()
         if self.library is not None:
             self.library.close()
 
 
+def update_receipt():
+    """旧版更新助手只认可专用工作目录内、版本相符的 started 文件。"""
+    if "--updated" in sys.argv:
+        args = sys.argv[sys.argv.index("--updated") + 1:]
+        if args and re.fullmatch(r"\.utatomo-update-[a-zA-Z0-9_-]+", args[0]):
+            job = WRITABLE_ROOT / args[0]
+            if (job / "version").is_file() and (job / "version").read_text(encoding="utf8") == __version__:
+                return job / "started"
+    return None
+
+
+def open_logs():
+    if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(DATA / "logs"))):
+        raise ValueError("无法打开日志目录：" + str(DATA / "logs"))
+
+
+class PageRecovery:
+    """页面重载不重建播放器。一次运行最多自动重载两次，之后把选择权交还用户。"""
+
+    def __init__(self, bridge, page, profile, channel, smoke):
+        self.bridge, self.page, self.profile, self.channel = bridge, page, profile, channel
+        self.smoke, self.dialog, self.reloading = smoke, None, False
+        self.retries = 0
+        self.timeout, self.stable = QTimer(bridge), QTimer(bridge)
+        self.timeout.setSingleShot(True)
+        self.stable.setSingleShot(True)
+        self.timeout.timeout.connect(lambda: self.failed("handshake"))
+        self.stable.timeout.connect(bridge.render_session.stable)
+        page.renderProcessTerminated.connect(self.terminated)
+        page.loadStarted.connect(self.loading)
+        page.loadFinished.connect(self.loaded)
+        self.loading()
+
+    def loading(self):
+        if self.bridge.closing:
+            return
+        self.bridge.ready = False
+        self.stable.stop()
+        if not self.smoke:
+            self.timeout.start(15000)
+
+    def ready(self):
+        self.timeout.stop()
+        if self.dialog:
+            self.dialog.done(0)  # 慢机器可能在原生弹窗出现后才完成握手。
+        self.bridge.render_session.running()
+        self.stable.start(30000)
+
+    def loaded(self, ok):
+        if not ok:
+            # 同一轮崩溃可能也收到 loadFinished(False)，先让 terminated 安排重载。
+            QTimer.singleShot(150, lambda: self.failed("load"))
+
+    def terminated(self, status, code):
+        if self.bridge.closing or status == self.page.RenderProcessTerminationStatus.NormalTerminationStatus:
+            return
+        LOG.error("网页渲染进程异常退出：%s，代码 %s", status, code)
+        diagnostics.record("renderer", code)
+        self.bridge.ready = False
+        self.timeout.stop()
+        self.stable.stop()
+        self.bridge.render_session.renderer_failed()
+        if self.retries >= 2:
+            self.failed("renderer")
+            return
+        self.retries += 1
+        self.reloading = True
+        QTimer.singleShot(350, self.reload)
+
+    def reload(self):
+        self.reloading = False
+        if not self.bridge.closing and not self.bridge.ready:
+            self.loading()
+            self.page.triggerAction(self.page.WebAction.Reload)
+
+    def failed(self, reason):
+        if self.bridge.closing or self.bridge.ready or self.reloading or self.dialog or self.smoke:
+            return
+        self.timeout.stop()
+        LOG.error("练唱页面未就绪：%s", reason)
+        if reason != "renderer":
+            diagnostics.record(reason)
+        self.dialog = box = QMessageBox(self.bridge.window)
+        box.setWindowTitle("咏伴 · 界面未能加载")
+        box.setText("练唱界面没有响应。可以试试兼容渲染，已保存的设置不会改变。")
+        restart = box.addButton("以兼容渲染重启", QMessageBox.AcceptRole)
+        logs = box.addButton("打开日志目录", QMessageBox.ActionRole)
+        box.addButton("退出", QMessageBox.RejectRole)
+        while not self.bridge.ready and not self.bridge.closing:
+            box.exec()
+            if self.bridge.ready or self.bridge.closing:
+                break
+            try:
+                if box.clickedButton() == logs:
+                    open_logs()
+                    continue
+                if box.clickedButton() == restart:
+                    self.bridge._restart("compat")
+                else:
+                    QApplication.exit(1)
+                break
+            except (OSError, ValueError) as exc:
+                box.setInformativeText(str(exc))
+        self.dialog = None
+
+    def close(self):
+        self.timeout.stop()
+        self.stable.stop()
+        # profile 必须活得比所有使用它的 page 更久。退出事件循环后 deleteLater 不再可靠。
+        self.page.setWebChannel(None)
+        self.channel.deregisterObject(self.bridge)
+        shiboken6.delete(self.page)
+        shiboken6.delete(self.profile)
+
+
+def acquire_lock(lock, wait=False):
+    lock.setStaleLockTime(0)
+    if lock.tryLock(30000 if wait else 100):
+        return True
+    if lock.error() == QLockFile.LockError.LockFailedError:
+        pid, host, name = lock.getLockInfo()
+        # 老锁可能来自另一台机器或权限不同的会话。无法核实身份时宁可保留，不按时间删锁。
+        import socket
+        stale = False
+        if pid > 0 and host.casefold() == socket.gethostname().casefold():
+            try:
+                actual = psutil.Process(pid).name()
+                stale = bool(name and actual and Path(name).stem.casefold() != Path(actual).stem.casefold())
+            except psutil.NoSuchProcess:
+                stale = True
+            except psutil.AccessDenied:
+                pass
+        if stale and lock.removeStaleLockFile():
+            if lock.tryLock(100):
+                return True
+        if lock.error() == QLockFile.LockError.LockFailedError:
+            return False
+    raise PermissionError("无法写入实例锁，请检查 data 目录的权限。")
+
+
+def startup_warning(message, *, directory=False):
+    # 此路径不能依赖日志或 WebEngine。保持对话框打开，方便先复制再打开目录。
+    app = QApplication.instance() or QApplication(sys.argv)
+    if not directory:
+        QMessageBox.information(None, "咏伴 · Utatomo", message)
+        return
+    box = QMessageBox()
+    box.setWindowTitle("咏伴 · 无法写入便携目录")
+    box.setText(r"请将整个咏伴文件夹移至可写目录（例如 D:\Utatomo），保留原有 data 文件夹，然后重新打开。")
+    box.setInformativeText(f"{WRITABLE_ROOT}\n{message}")
+    folder = box.addButton("打开目录", QMessageBox.ActionRole)
+    copy = box.addButton("复制路径", QMessageBox.ActionRole)
+    box.addButton("退出", QMessageBox.RejectRole)
+    while True:
+        box.exec()
+        if box.clickedButton() == folder:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(WRITABLE_ROOT)))
+        elif box.clickedButton() == copy:
+            app.clipboard().setText(str(WRITABLE_ROOT))
+        else:
+            return
+
+
 def main():
     global DATA
-    # 播放器验收会生成最近播放，必须与用户正式曲库及注音修正隔离。
     smoke_data = tempfile.TemporaryDirectory(prefix="utatomo-smoke-") if "--smoke-test" in sys.argv else None
-    if smoke_data is not None:
+    if smoke_data:
         DATA = Path(smoke_data.name)
-    DATA.mkdir(exist_ok=True)
-    (DATA / "logs").mkdir(exist_ok=True)
+    lock = QLockFile(str(DATA / "instance.lock"))
+    hooks = render = None
+    result = 1
+    clean = False
+    restart_child = ack = None
+    try:
+        probe_writable(DATA)
+        if not acquire_lock(lock, "--wait-for-lock" in sys.argv):
+            startup_warning("咏伴已经在运行，请查看任务栏或系统托盘。")
+            return 1
+        (DATA / "logs").mkdir(exist_ok=True)
+        hooks = start_logging()
+        apply_pending(DATA)
+        install_job()
+        render = RenderSession(DATA, sys.argv, smoke=smoke_data is not None)
+        render.install()
+        result, restart_child = run_app(render, smoke_data)
+        clean = True
+        if restart_child:
+            ack = update_receipt()
+    except (OSError, ValueError, KeyError) as exc:
+        clean = True
+        if hooks:
+            LOG.exception("未能启动咏伴")
+        if not smoke_data:
+            startup_warning(str(exc), directory=isinstance(exc, OSError))
+    except Exception:
+        # 未预料到的启动异常要保留 starting/running 供下一次判断，不能在 finally 里伪装为正常退出。
+        LOG.exception("启动异常")
+        if not smoke_data:
+            startup_warning("咏伴未能正常启动，请查看 data/logs 中的日志。")
+    finally:
+        if hooks:
+            hooks.close()
+            logging.shutdown()
+        if lock.isLocked():
+            try:
+                if render and clean:
+                    render.clean()
+            finally:
+                lock.unlock()
+        if smoke_data:
+            smoke_data.cleanup()
+    # 更新助手监视的是它直接拉起的进程。若新版握手前要兼容重启，旧实例先释放所有资源和锁，
+    # 再等待接棒者自己写回执；早退会让助手误判并在接棒者仍运行时回滚文件。
+    if ack and not ack.exists():
+        while restart_child.poll() is None and not ack.exists():
+            time.sleep(.1)
+        if ack.exists():
+            time.sleep(.3)
+    os._exit(result)
+
+
+def start_logging():
     log_file = logging.handlers.RotatingFileHandler(
         DATA / "logs" / "utatomo.log",
         maxBytes=2_000_000,
@@ -1486,6 +1906,14 @@ def main():
         handlers=[log_file] + ([logging.StreamHandler(sys.stdout)] if sys.stdout else []),
     )
     LOG.info("咏伴 Utatomo %s · 作者 @朝禊ASOGI", __version__)
+    return diagnostics.Hooks(DATA / "logs")
+
+
+def run_app(render, smoke_data):
+    # 锁、恢复、图形决策均已完成，此时才允许导入 WebEngine。
+    from PySide6.QtWebEngineCore import QWebEngineSettings, QWebEngineProfile
+    from .scroll_input import LocalPage, PracticeWebView
+
     if sys.platform == "win32":
         # 独立的任务栏身份配合窗口图标，源码启动也不会使用 Python 默认图标。
         import ctypes
@@ -1494,11 +1922,6 @@ def main():
     app.setApplicationName("Utatomo")
     app.setOrganizationName("ASOGI")
     app.setWindowIcon(QIcon(str(ROOT / "assets" / "icon.ico")))
-    lock = QLockFile(str(DATA / "instance.lock"))
-    if not lock.tryLock(100):
-        LOG.error("咏伴已经运行，请切换到现有窗口。")
-        return 1
-    apply_pending(DATA)
     window = MainWindow()
     if "--smoke-test" in sys.argv and "--headless" in sys.argv:
         # 使用 Windows 字体与渲染后端验收，但窗口绝不映射到用户桌面。
@@ -1513,14 +1936,14 @@ def main():
     else:
         profile = QWebEngineProfile("utatomo", view)
         profile.setPersistentStoragePath(str(DATA / "webview"))
-        profile.setCachePath(str(WRITABLE_ROOT / ".cache" / "webview"))
+        profile.setCachePath(str(DATA / "webview-cache"))
     page = LocalPage(profile, view)
     view.setPage(page)
     page.settings().setAttribute(
         QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, False
     )
     channel = QWebChannel(page)
-    bridge = Bridge(window)
+    bridge = Bridge(window, render)
     if bridge._saved_versions():
         bridge.versions=bridge._saved_versions()
         bridge._select_version(bridge.versions[0]["id"])
@@ -1531,27 +1954,25 @@ def main():
             "definitions": ["原创示例 · 离线播放器验收"], "source": "离线示例"}
     channel.registerObject("backend", bridge)
     page.setWebChannel(channel)
+    bridge.recovery = PageRecovery(bridge, page, profile, channel, smoke_data is not None)
     window.setCentralWidget(view)
     view.setUrl(QUrl.fromLocalFile(str(ROOT / "web" / "index.html")))
     window.show()
-    def report_display(*_):
-        screen = window.windowHandle().screen()
-        bridge.send("displayInfo", {"refreshRate": round(screen.refreshRate(), 2),
-                                    "unlimited": os.environ.get("UTATOMO_SYSTEM_VSYNC") != "1"})
-    # 换显示器或在系统设置中改变当前屏幕刷新率，都要重新分配绘制预算。
     watched_screen = None
+
     def watch_screen(screen):
         nonlocal watched_screen
-        if watched_screen is not None:
-            watched_screen.refreshRateChanged.disconnect(report_display)
+        if watched_screen is not None and shiboken6.isValid(watched_screen):
+            watched_screen.refreshRateChanged.disconnect(bridge.report_display)
         watched_screen = screen
-        if screen is not None:
-            screen.refreshRateChanged.connect(report_display)
-            report_display()
-    window.windowHandle().screenChanged.connect(watch_screen)
-    watch_screen(window.windowHandle().screen())
-    page.loadFinished.connect(lambda *_: QTimer.singleShot(500, report_display))
-    app.aboutToQuit.connect(bridge.close)
+        if screen:
+            screen.refreshRateChanged.connect(bridge.report_display)
+        bridge.report_display()
+
+    handle = window.windowHandle()
+    if handle:
+        handle.screenChanged.connect(watch_screen)
+        watch_screen(handle.screen())
     # 自动化验证使用真实 Qt 页面与播放器；不更改用户正在播放的网易云歌曲。
     if "--smoke-test" in sys.argv:
         output = WRITABLE_ROOT / "output"
@@ -1690,10 +2111,8 @@ def main():
 
         QTimer.singleShot(3500, smoke)
         QTimer.singleShot(25000, lambda: app.exit(2))
-    result = app.exec()
-    lock.unlock()
-    logging.shutdown()
-    if smoke_data is not None:
-        smoke_data.cleanup()
-    # 已关闭播放器和窗口；终止仍在等待网络响应的只读工作线程，使两个窗口同步退出。
-    os._exit(result)
+    try:
+        result = app.exec()
+    finally:
+        bridge.close()
+    return result, bridge.restart_child

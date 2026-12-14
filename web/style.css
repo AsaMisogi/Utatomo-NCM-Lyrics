@@ -510,7 +510,7 @@ rt {
   background: #d4e0c7;
   box-shadow: 0 2px 0 #95ae85;
 }
-.hide-ruby rt {
+.hide-ruby .lyric-original rt:not(.roman-only) {
   display: none;
 }
 .hide-translation .lyric-translation {
@@ -1237,7 +1237,7 @@ rt { color: #4d5d75; font-size: .52em; font-weight: 550; line-height: 1.4; paddi
 #pasteText,#segmentForm input,#segmentLine {display:block;width:100%;font:inherit;padding:9px;margin:7px 0 13px;border:1px solid var(--line);border-radius:6px;}
 #pasteText {resize:vertical;min-height:5em;max-height:40vh;}
 .segment-strip {color:var(--blue);font-size:calc(var(--lyric-size) * .55);white-space:pre-wrap;overflow-wrap:anywhere;}
-.manual-reading rt,.hide-ruby .segment-strip {display:none;}
+.manual-reading rt,.manual-roman :is(.token-romaji, rt.roman-only) {display:none;}
 #segmentError,#pasteError {color:#983127;}
 @media (prefers-reduced-motion:no-preference){
  dialog[open]{animation:dialog-enter 155ms cubic-bezier(.2,.8,.2,1);}

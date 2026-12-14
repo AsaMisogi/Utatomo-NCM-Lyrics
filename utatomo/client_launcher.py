@@ -8,15 +8,17 @@ from __future__ import annotations
 
 import ctypes
 from ctypes import wintypes
-import json
 import logging
 import os
 import re
 from pathlib import Path
-import subprocess
+import subprocess as subprocess  # 保留现有启动器对 Popen 的测试替换入口。
 import sys
 
 import psutil
+
+from .profile import read_map, update_settings
+from .windows_job import start_independent
 
 LOG = logging.getLogger(__name__)
 
@@ -56,6 +58,39 @@ def client_executable(value: str | Path) -> Path:
     if path.name.lower() != "cloudmusic.exe" or not path.is_file():
         raise ValueError("此路径下没有 cloudmusic.exe，请选择网易云音乐安装目录或主程序。")
     return path.resolve()
+
+
+def client_version(directory):
+    """只读已确认主程序的固定版本块；不加载、不运行客户端，也不用版本决定适配器。"""
+    if sys.platform != "win32" or not directory:
+        return ""
+    try:
+        path = str(client_executable(directory))
+        api = ctypes.WinDLL("version")
+        size = api.GetFileVersionInfoSizeW(path, None)
+        if not size:
+            return ""
+        buffer = ctypes.create_string_buffer(size)
+        block = ctypes.POINTER(wintypes.DWORD)()
+        length = wintypes.UINT()
+        if not api.GetFileVersionInfoW(path, 0, size, buffer):
+            return ""
+        # 旧版的构建号可能超过 65535，优先读字符串版本，避免固定块的 16 位截断。
+        if api.VerQueryValueW(buffer, r"\VarFileInfo\Translation", ctypes.byref(block), ctypes.byref(length)):
+            for n in range(length.value // 4):
+                key = f"{block[n] & 65535:04x}{block[n] >> 16:04x}"
+                text, count = ctypes.c_wchar_p(), wintypes.UINT()
+                if api.VerQueryValueW(buffer, rf"\StringFileInfo\{key}\FileVersion",
+                                      ctypes.byref(text), ctypes.byref(count)):
+                    version = re.sub(r",\s*", ".", (text.value or "").strip())
+                    if re.fullmatch(r"\d+(?:\.\d+){1,3}", version):
+                        return version
+        if (api.VerQueryValueW(buffer, "\\", ctypes.byref(block), ctypes.byref(length))
+                and length.value >= 16 and block[0] == 0xFEEF04BD):
+            return ".".join(map(str, (block[2] >> 16, block[2] & 65535, block[3] >> 16, block[3] & 65535)))
+    except (OSError, ValueError):
+        LOG.info("无法读取网易云文件版本。")
+    return ""
 
 
 def running_clients() -> list[psutil.Process]:
@@ -113,31 +148,21 @@ class ClientSettings:
 
     def __init__(self, data: Path):
         self.file = data / "settings.json"
-        self.values = {}
-        try:
-            values = json.loads(self.file.read_text(encoding="utf-8"))
-            if isinstance(values, dict):
-                self.values = values
-        except FileNotFoundError:
-            pass
-        except (OSError, ValueError):
-            LOG.warning("客户端设置不可读，将重新显示路径引导。", exc_info=True)
+        self.values = read_map(self.file, recover=True)
         saved = self.values.get("cloudMusicDirectory")
         self.confirmed = isinstance(saved, str) and bool(saved.strip())
         detected = None if self.confirmed else detect_client()
         self.directory = saved if self.confirmed else str(detected.parent) if detected else ""
+        self.version = client_version(self.directory) if self.confirmed else ""
 
     def save(self, value: str) -> None:
         exe = client_executable(value)
-        values = {**self.values, "cloudMusicDirectory": str(exe.parent)}
-        self.file.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.file.with_suffix(".tmp")
         try:
-            temporary.write_text(json.dumps(values, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-            temporary.replace(self.file)
+            values = update_settings(self.file, defaults=self.values, cloudMusicDirectory=str(exe.parent))
         except OSError as exc:
             raise ValueError("路径保存失败，请检查软件所在目录的写入权限。") from exc
         self.values, self.directory, self.confirmed = values, str(exe.parent), True
+        self.version = client_version(self.directory)
 
 
 def matching_processes(exe: Path) -> list[psutil.Process]:
@@ -211,7 +236,7 @@ def launch_client(directory: str, restart: bool = False) -> dict:
             _, alive = psutil.wait_procs(alive, timeout=5)
             if alive or matching_processes(exe):
                 raise ValueError("网易云尚未完全退出，请从托盘完整退出后重试连接。")
-        subprocess.Popen(
+        start_independent(
             [str(exe), "--remote-debugging-port=9222", "--remote-debugging-address=127.0.0.1"],
             cwd=str(exe.parent),
         )

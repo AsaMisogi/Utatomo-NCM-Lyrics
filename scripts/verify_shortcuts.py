@@ -18,6 +18,8 @@ profile = QWebEngineProfile(view)
 page = LocalPage(profile, view)
 view.setPage(page)
 view.resize(960, 700)
+if "--headless" in sys.argv:
+    view.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
 view.show()
 checks = []
 jobs = []
@@ -88,7 +90,7 @@ def loaded(ok):
       window.backend = {action: (name, raw) => actions.push([name, JSON.parse(raw)])};
       // 跟随下拉框默认折叠；先展开，再用真实焦点验证按键，避免误测上一个按钮。
       if ($('versionsGroup').hidden) $('versionsFold').click();
-      onEvent('mode', {mode:'local'});
+      onEvent('mode', {mode:'local',loopMinMs:100});
       onEvent('lyrics', {lines:[{start:0,end:5000,text:'Sing along',words:[],timing:'line'}]});
       updatePlayback({position:1000,duration:5000,playing:false,canSeek:true});
     """, lambda _: step())

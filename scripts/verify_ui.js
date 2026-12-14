@@ -4,6 +4,13 @@
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const check = (name, passed) => checks.push({check: name, passed: !!passed});
   window.backend = {action: (name, raw) => actions.push([name, JSON.parse(raw)])};
+  const change = (id,value) => {
+    $(id).value = value;
+    $(id).dispatchEvent(new Event('change',{bubbles:true}));
+  };
+  const keydown = (key,shiftKey=false) => document.body.dispatchEvent(new KeyboardEvent('keydown',{
+    key,code:key===' '?'Space':key,shiftKey,bubbles:true,cancelable:true
+  }));
   // 首次引导、路径修改与重启确认使用正式 DOM，假后端不影响真实网易云。
   const directory = 'C:\\音乐工具\\网易云';
   onEvent('clientSettings', {directory, setup: true});
@@ -31,6 +38,36 @@
   check('确认后发送重启指令并关闭弹窗', actions.at(-1)[1] === true && !$('clientRestartDialog').open);
   onEvent('clientStatus', {busy: false});
   check('连接结束恢复路径设置和连接按钮', !$('connectCloud').disabled && !$('editClientPath').disabled);
+  // 环境覆盖、临时重启和保存偏好是三条路径；本页只捕获指令，决不真正重启。
+  const displaySnapshot = {refreshRate:144, renderMode:'auto', effectiveRenderMode:'compat', renderSource:'autoFallback',
+    unlimited:true, crashNotice:{message:'临时兼容',autoFallback:true,unexpectedExits:2}};
+  onEvent('displayInfo',displaySnapshot);
+  check('自动降级使用实际档位，偏好不变', $('renderMode').value==='auto' && $('displayInfo').textContent==='当前屏幕 144 Hz · 兼容渲染（自动降级）' && !$('crashNotice').hidden);
+  $('tryRenderMode').click();
+  check('恢复标准不改偏好', actions.at(-1).join()==='restartApp,standard');
+  $('dismissCrash').click();
+  onEvent('displayInfo',{...displaySnapshot,refreshRate:60});
+  check('换屏不重弹已关闭的提示', $('crashNotice').hidden && $('displayInfo').textContent.includes('60 Hz'));
+  onEvent('displayInfo',{...displaySnapshot,renderSource:'commandLine',crashNotice:{message:'意外退出',autoFallback:false}});
+  $('tryRenderMode').click();
+  check('命令行覆盖与临时兼容', $('displayInfo').textContent.includes('命令行') && actions.at(-1).join()==='restartApp,compat');
+  $('dismissCrash').click();
+  onEvent('displayInfo',{...displaySnapshot,renderSource:'environment',crashNotice:null});
+  $('moreButton').click();
+  change('renderMode','software');
+  check('等待保存回执才反馈，展示软件渲染代价', actions.at(-1).join()==='setRenderMode,software' && !$('softwareHint').hidden && $('restartApp').hidden && !$('renderFeedback').textContent && $('displayInfo').textContent.includes('环境变量'));
+  onEvent('error',{operation:'setRenderMode',message:'无法保存'});
+  check('保存失败回到真实偏好', $('renderMode').value==='auto' && !$('renderMode').disabled && $('renderFeedback').textContent==='无法保存');
+  change('renderMode','compat');
+  onEvent('displayInfo',{...displaySnapshot,renderMode:'compat',crashNotice:null});
+  check('屏幕状态不是保存回执', $('restartApp').hidden && !$('renderFeedback').textContent);
+  onEvent('renderModeSaved',{renderMode:'compat',restartRequired:true});
+  $('restartApp').click();
+  check('确认保存后按偏好重启', !$('restartApp').hidden && $('renderFeedback').textContent.includes('已保存') && actions.at(-1)[0]==='restartApp' && actions.at(-1)[1]===null);
+  $('exportDiagnostics').click(); $('openLogsDir').click();
+  check('本机诊断只发出对应操作名', actions.slice(-2).map(a=>a[0]).join()==='exportDiagnostics,openLogsDir');
+  $('toolsDialog').close();
+  await wait(10);
   const lines = Array.from({length: 24}, (_, i) => ({start: i * 3000, end: (i + 1) * 3000,
     text: 'Sing along with the morning light', translation: '跟着清晨的光一起唱。', timing: 'line', words: []}));
   onEvent('mode', {mode: 'local'});
@@ -137,6 +174,49 @@
   check('旧快照不会立即拉回拖动位置', state.position === 12510);
   updatePlayback({position: 12510, duration: 72000, playing: false, canSeek: true});
   check('客户端确认位置后退出预览', state.pendingSeek === null);
+  // 上一个用例在本地模式且刚关弹窗；等 DOM 完成模态状态同步再切到客户端。
+  await wait(0);
+  onEvent('mode',{mode:'cloud',loopMinMs:1200});
+  const mark = actions.length;
+  onEvent('practiceState',{lyricCredit:['示例曲','练唱者',72000],lyricOffset:150,loopRegion:[1200,2500],loopMinMs:1200});
+  check('握手静默恢复偏移、署名和循环', actions.length===mark && state.loopMinMs===1200 && $('offset').value==='150'
+    && $('lyricCredit').textContent.includes('示例曲 · 练唱者') && $('loopHint').textContent.includes('00:02.500') && $('setB').classList.contains('marked'));
+  onEvent('practiceState',{lyricCredit:[],lyricOffset:0,loopRegion:null,loopMinMs:1200});
+  onEvent('clientSettings',{directory,clientVersion:'2.10.13'});
+  const legacy={connected:true,adapter:'desktop2',transport:'client',canPlay:true,canSeek:true,hasTimeline:true,canPlaySong:false,
+    position:1000,duration:72000,loopMinMs:1200,clientVersion:'2.10.13'};
+  onEvent('cloud',legacy);
+  check('旧版显示版本与近似定位提示', $('clientDirectorySummary').textContent.includes('v2.10.13') && $('connectionLabel').textContent.includes('旧版客户端直连 · 近似定位') && !$('capabilityNotice').hidden);
+  $('setA').click(); onEvent('cloud',{...legacy,position:2199}); keydown(']');
+  requestLoop(100,1299);
+  check('手设和一句循环统一拒绝短区间', actions.length===mark && !$('setB').classList.contains('marked'));
+  onEvent('cloud',{...legacy,position:2200}); keydown(']');
+  check('恰够最短间隔可提交，等待回执', actions.at(-1).join()==='loop,1000,2200' && !state.loop && !$('setB').classList.contains('marked'));
+  onEvent('loop',{enabled:true,region:[1000,2200],loopMinMs:1200});
+  onEvent('error',{operation:'loop',loopMinMs:1300,message:'失败'});
+  check('失败更新最短间隔但不伪造循环回执', state.loopMinMs===1300 && state.loop?.[1]===2200);
+  onEvent('loop',{enabled:false,loopMinMs:1200});
+  onEvent('cloud',{...legacy,idle:true});
+  onEvent('track',{title:'不应显示的历史歌名',artist:'旧歌手'});
+  const idleMark=actions.length;
+  for (const key of [' ','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','L','[',']']) keydown(key);
+  check('空闲不显示旧歌，播放/定位/循环快捷键和按钮一起停用', actions.length===idleMark && $('trackTitle').textContent==='已连接网易云'
+    && $('connectionLabel').textContent.includes('请在客户端选择歌曲') && $('capabilityNotice').hidden && ['play','seek','lineLoop','setA','setB','nudgeForward'].every(id=>$(id).disabled));
+  onEvent('cloud',{connected:true,transport:'smtc',canPlay:true,canSeek:true,hasTimeline:false,loopMinMs:800});
+  keydown('ArrowUp'); keydown(' ');
+  check('SMTC 无时间轴只能按播放能力切换', actions.length===idleMark+1 && actions.at(-1)[0]==='toggle' && $('connectionLabel').textContent==='Windows 媒体同步' && $('seek').disabled);
+  onEvent('cloud',{...legacy,adapter:'react3',canPlaySong:true,clientVersion:'3.1.41',loopMinMs:800});
+  check('3.x 显示精确定位和版本', $('connectionLabel').textContent==='客户端直连 · 精确定位 · v3.1.41' && state.loopMinMs===800);
+  check('默认微调 100 ms，Shift 10 ms', state.nudgeMs===100 && nudgeStep(true)===10);
+  change('nudgeStep','50'); keydown('ArrowRight',true);
+  check('预设联动快捷键和无障碍名称', actions.at(-1).join()==='seek,1005' && $('nudgeBack').ariaLabel.includes('0.005 秒') && $('nudgeLabel').textContent==='微调 0.05 秒');
+  change('nudgeStep','custom'); change('nudgeCustom','0.01');
+  $('nudgeBack').dispatchEvent(new MouseEvent('click',{shiftKey:true}));
+  check('自定义最小步长和 Shift 1 ms', actions.at(-1).join()==='seek,1004' && JSON.parse(localStorage.getItem('utatomo-display')).nudgeMs===10);
+  change('nudgeCustom','60'); change('nudgeCustom','60.1');
+  check('允许 60 秒，但越界值不覆盖偏好', state.nudgeMs===60000 && $('nudgeHint').textContent.includes('仍使用'));
+  change('nudgeStep','100'); state.pendingSeek=null; $('toast').hidden=true;
+  onEvent('mode',{mode:'local',loopMinMs:100});
   $('quickFontSize').value = 34; $('quickFontSize').dispatchEvent(new Event('input'));
   // 日语 ruby 与原文字重必须保持一致，切换高亮不能重新换行或改变行高。
   const japanese = {start:0,end:5000,text:'明日へ光を追いかけて',timing:'word',translation:'向着明天追寻光芒',
@@ -214,22 +294,39 @@
   state.resumeFollowAt=performance.now()+60000; state.scrollTarget=null;
   const savedResume=state.resumeFollowAt;
   $('romajiToggle').click();
-  check('开启后日语整词和纯假名显示罗马音', [...keptRow.querySelectorAll('rt')].map(t=>t.textContent).join('|')==='nigedashi|koohii|sɪŋ');
+  check('双显保留分段假名及英语 IPA', [...keptRow.querySelectorAll('rt')].map(t=>t.textContent).join('|')==='に|だ|sɪŋ');
+  check('日语整词和纯假名下方均显示罗马音', [...keptRow.querySelectorAll('.token-romaji')].map(t=>t.textContent).join('|')==='nigedashi|koohii'
+    && [...keptRow.querySelectorAll('.token-romaji')].every(t=>t.getBoundingClientRect().top >= t.previousElementSibling.querySelector('.token-base').getBoundingClientRect().bottom-1));
+  drawSegments(keptRow,{segments:{kana:'にげ/だし',roman:'nige/dashi'}});
+  check('整句双轨各替换对应读音且不重复', keptRow.firstElementChild.textContent==='にげ / だし' && keptRow.querySelector('.lyric-original').nextElementSibling.textContent==='nige / dashi'
+    && !keptRow.querySelector('rt').offsetHeight && !keptRow.querySelector('.token-romaji').offsetHeight);
+  drawSegments(keptRow,{segments:{kana:'にげ/だし'}});
+  check('只手写假名时保留自动罗马音', !!keptRow.querySelector('.token-romaji').offsetHeight && !keptRow.querySelector('rt').offsetHeight);
+  drawSegments(keptRow,state.lines[0]);
   check('切换不改英语音标或词汇 DOM', keptRow.querySelector('.token.en ruby')===englishRuby);
-  check('罗马音按原字符范围进行逐字高亮', Math.abs(parseFloat(keptRow.querySelector('.token-base').style.getPropertyValue('--fill'))-50)<.01);
+  check('双显按原字符范围逐字高亮，不着色罗马音', [...keptRow.querySelectorAll('.dual-reading:first-child .token-base')].map(t=>t.lastFill).join(',')==='100,100,0,0'
+    && !keptRow.querySelector('.token-romaji').style.getPropertyValue('--fill'));
   check('切换保留歌词行、原始读音和循环状态', lyricRows[0]===keptRow && romanTokens[0].reading===readingBefore && state.loop===savedLoop);
   check('切换保留手动浏览暂停且不恢复跟随', state.resumeFollowAt===savedResume && state.scrollTarget===null);
   check('罗马音偏好持久保存', JSON.parse(localStorage.getItem('utatomo-display')).romaji===true);
   setDictionary(true); keptRow.querySelector('.token-base').click();
-  check('罗马音模式查词仍使用完整词原形', actions.at(-1)?.[0]==='dictionary' && actions.at(-1)?.[1]?.lemma==='逃げ出す' && $('dictReading').textContent==='nigedashi');
+  check('罗马音模式查词仍使用完整词原形', actions.at(-1)?.[0]==='dictionary' && actions.at(-1)?.[1]?.lemma==='逃げ出す' && $('dictReading').textContent==='にげだし · nigedashi');
   $('correctButton').click();
   onEvent('segmentEditor',actions.at(-1)[1]);
   check('注音修正仍编辑原始假名', $('correctReading').value==='にげだし'); $('segmentDialog').close();
-  $('rubyToggle').checked=false; display();
-  check('罗马音服从注音总开关', getComputedStyle(keptRow.querySelector('rt')).display==='none');
-  $('rubyToggle').checked=true; display();
+  const altBefore=actions.length;
+  keptRow.querySelectorAll('.token-romaji')[1].dispatchEvent(new MouseEvent('click',{altKey:true,bubbles:true}));
+  check('Alt 点击第二词罗马音只请求逐词编辑', actions.length===altBefore+1 && actions.at(-1)[0]==='editSegments' && actions.at(-1)[1].picked===1);
+  onEvent('segmentEditor',actions.at(-1)[1]);
+  check('直达词语并聚焦读音框', $('wordText').value==='コーヒー' && document.activeElement===$('correctReading'));
+  $('segmentDialog').close();
+  $('rubyToggle').click();
+  check('罗马音单开只保留日语罗马音', [...keptRow.querySelectorAll('rt')].filter(t=>t.offsetHeight).map(t=>t.textContent).join('|')==='nigedashi|koohii');
+  check('单显罗马音按整词原字符范围高亮', Math.abs(parseFloat(keptRow.querySelector('.token-base').style.getPropertyValue('--fill'))-50)<.01);
   $('romajiToggle').click();
-  check('关闭后恢复原有假名分段和词典读音', [...keptRow.querySelectorAll('rt')].map(t=>t.textContent).join('|')==='に|だ|sɪŋ' && $('dictReading').textContent==='にげだし');
+  check('双关只留原文', !keptRow.querySelector('.token-romaji') && [...keptRow.querySelectorAll('rt')].every(t=>!t.offsetHeight));
+  $('rubyToggle').click();
+  check('关闭后恢复原有假名分段，词典保留读音对照', [...keptRow.querySelectorAll('rt')].map(t=>t.textContent).join('|')==='に|だ|sɪŋ' && $('dictReading').textContent==='にげだし · nigedashi');
   check('关闭状态也保存且与英文独立', JSON.parse(localStorage.getItem('utatomo-display')).romaji===false && keptRow.querySelector('.token.en ruby')===englishRuby);
   setDictionary(false); state.resumeFollowAt=0;
   // 更新功能通过真实 Chromium DOM 验收，网络结果用固定事件代替，不打开浏览器。
@@ -318,8 +415,15 @@
     playlists:[{id:'practice',name:'每天一首',count:2}],total:3,page:0,pageSize:50,recentCounts:{local:2,cloud:1},current:{key:'cloud:123',favorite:true},options:{view:'recent',source:'all',query:'',page:0}};
   onEvent('library',libraryData); $('recentButton').click(); onEvent('library',libraryData); await wait(50);
   check('最近播放入口同时展示两种来源并提供切歌', $('libraryDialog').open && $('libraryTracks').children.length===3 && $('recentCount').textContent==='3');
+  onEvent('cloud',{connected:true,transport:'client',adapter:'desktop2',canPlaySong:false});
+  const beforeCloud=actions.length;
+  $('libraryTracks').querySelectorAll('.track-play')[1].click();
+  check('旧版点播云端曲目就地解释，不发指令', actions.length===beforeCloud && $('libraryFeedback').textContent.includes('旧版网易云暂不支持'));
   $('libraryTracks').querySelector('.track-play').click();
   check('最近播放切歌使用播放动作而非歌词替换', actions.at(-1)[0]==='libraryPlay' && actions.at(-1)[1].key==='local:sample');
+  onEvent('cloud',{connected:true,transport:'smtc'});
+  $('libraryTracks').querySelectorAll('.track-play')[1].click();
+  check('未声明点播能力继续走原连接引导', actions.at(-1)[0]==='libraryPlay' && actions.at(-1)[1].key==='cloud:123');
   document.querySelector('[data-source="cloud"]').click();
   check('来源筛选发送云端来源条件', actions.at(-1)[0]==='libraryQuery' && actions.at(-1)[1].source==='cloud');
   $('librarySearchInput').value='晨光'; $('librarySearchInput').dispatchEvent(new Event('input')); await wait(180);
@@ -380,6 +484,20 @@
   check('分段按钮与正文有独立操作间距',editBox.left-lineBox.querySelector('.lyric-original').getBoundingClientRect().right>=24);
   check('字号无需展开版本栏即可命中',hit($('quickFontSize')) && fontRect.width>30 && !$('versionsGroup').contains($('quickFontSize')));
   check('常驻查词开关直接告知可改音', $('dictionaryToggle').parentElement.textContent.includes('修正注音'));
+  // 以 144 Hz 输入一秒的 4 分钟歌曲，分别统计样式变更，而非把 rAF 次数当成写入数。
+  updatePlayback({playing:true,canSeek:true,position:0,duration:240000});
+  const meter=new MutationObserver(()=>{});
+  meter.observe($('seek'),{attributes:true,attributeFilter:['style']});
+  meter.observe($('position'),{childList:true});
+  for(let i=0;i<=144;i++)paintProgress(i*1000/144);
+  const records=meter.takeRecords();
+  meter.disconnect();
+  const progressWrites=records.filter(r=>r.target===$('seek')).length;
+  const timeWrites=records.length-progressWrites;
+  check('144 Hz 采样时进度和文字按各自预算更新', progressWrites>0 && progressWrites<70 && timeWrites>0 && timeWrites<=32);
+  updatePlayback({playing:false,canSeek:true,position:1001,duration:240000});
+  paintProgress(1001);
+  check('暂停时精确到毫秒', $('seek').value==='1001' && $('position').textContent==='00:01.001');
   // 在逐字着色和真实跟随均可运行的前景播放段取样，避免把 Chromium 静止页降频误当成播放帧率。
   onEvent('mode',{mode:'local'});
   onEvent('lyrics',{lines,source:'帧调度示例'});
@@ -398,5 +516,5 @@
   check('最小窗口没有水平溢出', document.documentElement.scrollWidth <= innerWidth);
   check('最小窗口保留歌词空间', $('lyricViewport').clientHeight > 130);
   await wait(300);
-  window.__uiResult = {checks, errors: window.__errors, firstGeometry, modalEvidence, playbackPaintHz:paintHz, animationFramesPerSecond: Math.round(fps)};
+  window.__uiResult = {checks, errors: window.__errors, firstGeometry, modalEvidence, sample144Hz:{progressWrites,timeWrites}, playbackPaintHz:paintHz, animationFramesPerSecond: Math.round(fps)};
 })().catch(error => {window.__uiResult = {checks: [], errors: [String(error)]};});

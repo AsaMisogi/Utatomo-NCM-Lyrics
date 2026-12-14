@@ -14,7 +14,9 @@ from urllib.request import Request, urlopen
 
 from PySide6.QtCore import QObject, Signal, QCoreApplication
 
-from .profile import read_map, write_map
+from .profile import read_map, write_map, probe_writable
+from .rendering import clean_child_env
+from .windows_job import start_independent
 from .updates import REPOSITORY_URL, RELEASES_URL, version_tuple
 
 PROXY = "https://gh-proxy.org/"
@@ -45,7 +47,7 @@ def fetch(url, source, receive, progress):
 
 def helper_call(helper, args, blob=None):
     return subprocess.run([str(helper), *map(str, args)], input=blob, capture_output=True,
-                          creationflags=subprocess.CREATE_NO_WINDOW)
+                          creationflags=subprocess.CREATE_NO_WINDOW, env=clean_child_env())
 
 
 def verify_feed(raw, helper):
@@ -105,7 +107,7 @@ class PortableUpdates(QObject):
         self.helper = root / "_internal/update/Utatomo-Update.exe"
         self.pref = data / "updates.json"
         try:
-            self.source = read_map(self.pref).get("source", "auto")
+            self.source = read_map(self.pref, recover=True).get("source", "auto")
         except (OSError, ValueError):
             # 下载偏好损坏不能阻止打开歌词和曲库；下次选源时重新保存。
             logging.warning("无法读取更新偏好，使用国内优先。")
@@ -129,7 +131,7 @@ class PortableUpdates(QObject):
         if source not in SOURCES or self.phase in ("checking", "downloading", "ready", "restarting"):
             self.report()
             return
-        write_map(self.pref, {"source": source})
+        write_map(self.pref, {**read_map(self.pref, recover=True), "source": source})
         self.source, self.phase, self.message = source, "idle", "下载源已保存。"
         self.raw = self.manifest = None
         self.report()
@@ -194,6 +196,7 @@ class PortableUpdates(QObject):
     def download(self):
         if self.phase != "available":
             return
+        self._check_root()
         self.phase, self.message = "downloading", "正在准备下载…"
         self.report()
         def prepare():
@@ -221,11 +224,26 @@ class PortableUpdates(QObject):
                     shutil.rmtree(job, ignore_errors=True)
         self.run(prepare)
 
+    def _check_root(self):
+        # data 可写不意味着可以在 EXE 旁暂存和替换版本。只有用户要更新时才要求此权限。
+        try:
+            probe_writable(self.root)
+        except OSError as exc:
+            raise ValueError(r"安装目录不可写，暂时无法更新。请保留 data，将整个咏伴文件夹移至 D:\Utatomo 等可写位置。") from exc
+
     def restart(self):
         if self.phase != "ready" or self.job is None:
             return
-        subprocess.Popen([str(self.job / "apply.exe"), "apply", str(os.getpid())], cwd=self.job,
-                         creationflags=subprocess.CREATE_NO_WINDOW)
+        self._check_root()
+        try:
+            child = start_independent([str(self.job / "apply.exe"), "apply", str(os.getpid())], cwd=self.job,
+                                      creationflags=subprocess.CREATE_NO_WINDOW)
+            if child.poll() is not None:
+                raise OSError("更新助手已提前退出。")
+        except OSError as exc:
+            self.message = "未能独立启动更新助手，咏伴已保持运行，请检查执行权限后重试。"
+            self.report()
+            raise ValueError(self.message) from exc
         self.job, self.phase = None, "restarting"
         QCoreApplication.quit()
 

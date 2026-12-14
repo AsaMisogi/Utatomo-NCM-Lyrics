@@ -1,17 +1,22 @@
 // 设置由原生端确认后回显；托盘菜单的修改也走同一事件，不维护两套开关状态。
 let desktopPrefs={}, segmentGeneration=0;
 function drawSegments(row,line){
-  const text=line.segments?.[state.romaji?'roman':'kana'];
-  let strip=row.querySelector('.segment-strip');
-  row.classList.toggle('manual-reading',!!text);
-  if(!text){strip?.remove();return;}
-  if(!strip){strip=document.createElement('div');strip.className='segment-strip';row.querySelector('.lyric-original').before(strip);}
-  // 保持读音可复制，额外的呼吸间距交给样式，不把空格写回练唱稿。
-  strip.replaceChildren();
-  text.split('/').forEach((part,i)=>{
-    if(i){const mark=document.createElement('span');mark.className='reading-cut';mark.textContent=' / ';strip.append(mark);}
-    strip.append(part.trim());
-  });
+  // 整句唱法没有可靠的词界。各自只替代同一轨的自动读音，不按斜线猜词长。
+  const original=row.querySelector('.lyric-original'), ruby=$('rubyToggle').checked;
+  const kana=ruby && line.segments?.kana, roman=state.romaji && line.segments?.roman;
+  row.classList.toggle('manual-reading',!!kana);
+  row.classList.toggle('manual-roman',!!roman);
+  row.querySelectorAll('.segment-strip').forEach(strip=>strip.remove());
+  for(const [text,below] of [[kana,false],[roman,ruby]]){
+    if(!text)continue;
+    const strip=document.createElement('div');
+    strip.className='segment-strip'+(below?' segment-below':'');
+    text.split('/').forEach((part,i)=>{
+      if(i){const mark=document.createElement('span');mark.className='reading-cut';mark.textContent=' / ';strip.append(mark);}
+      strip.append(part.trim());
+    });
+    if(below) original.after(strip); else original.before(strip);
+  }
 }
 function practiceEvent(kind,data){
   if(kind==='desktop'){
@@ -41,13 +46,14 @@ function practiceEvent(kind,data){
   }else if(kind==='pasteAccepted'){
     $('pasteDialog').close();$('toolsDialog').close();$('pasteText').value='';
   }else if(kind==='segmentEditor'){
+    if($('segmentDialog').open)return true;
     segmentGeneration=data.generation;
     $('segmentLine').replaceChildren(...state.lines.map((l,i)=>new Option(`${i+1}. ${l.text}`,i)));
     $('segmentLine').value=data.index??Math.max(0,state.active);
     editMode='words';
     fillSegment(data.picked);
     setEditorTab(data.tab==='notes'?'notes':'words');
-    $('segmentDialog').showModal();
+    showDialog($('segmentDialog'));
     if(data.tab==='notes') $('noteInput').focus();
     else {wordEditor.reveal(); $('correctReading').focus(); $('correctReading').select();}
   }else if(kind==='segmentsSaved'){
@@ -65,8 +71,8 @@ function practiceEvent(kind,data){
         if(span?.lyricToken.language && state.dict && state.token?.text===span.lyricToken.text){
           span.classList.add('looked-up');
           state.token=span.lyricToken;
-          $('dictReading').textContent=(state.romaji && state.token.romaji) || state.token.reading ||
-            (state.token.language==='ja'?state.token.text:'暂无词典音标');
+          state.tokenIndex=data.picked;
+          $('dictReading').textContent=dictionaryReading(state.token);
           $('dictSource').textContent=state.token.source;
         }else{
           state.token=null;state.tokenLine=-1;$('dictEmpty').hidden=false;$('dictContent').hidden=true;
@@ -157,7 +163,7 @@ $('desktopQuick').onclick=()=>action('desktopOption',['enabled',!desktopPrefs.en
 for(const el of document.querySelectorAll('[data-desk]'))el.onchange=()=>action('desktopOption',[el.dataset.desk,el.type==='checkbox'?el.checked:el.type==='range'?Number(el.value):el.value]);
 $('backupExport').onclick=()=>action('backupExport',JSON.parse(localStorage.getItem('utatomo-display')||'{}'));
 $('backupImport').onclick=()=>action('backupImport');
-$('pasteOpen').onclick=()=>{$('pasteError').textContent='';$('pasteDialog').showModal();$('pasteText').focus();};
+$('pasteOpen').onclick=()=>{$('pasteError').textContent='';showDialog($('pasteDialog'));$('pasteText').focus();};
 $('pasteForm').onsubmit=e=>{e.preventDefault();action('pasteLyrics',$('pasteText').value);};
 $('segmentsOpen').onclick=()=>{if(state.lines.length)openLineEditor(Math.max(0,state.active));else toast('请先导入或播放有歌词的歌曲。',true);};
 function hasChanges(){

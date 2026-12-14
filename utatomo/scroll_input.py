@@ -5,13 +5,49 @@
 在渲染控件入口转换单位，歌词、设置、词典与曲库即可共用原生滚动、命中和边界。
 """
 
+import logging
+from pathlib import Path
 import sys
 
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, Qt
-from PySide6.QtGui import QGuiApplication, QWheelEvent
+from PySide6.QtGui import QDesktopServices, QGuiApplication, QWheelEvent
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWebEngineCore import QWebEngineContextMenuRequest, QWebEnginePage
+from PySide6.QtWebEngineCore import QWebEngineContextMenuRequest, QWebEnginePage, QWebEngineSettings
 from PySide6.QtWidgets import QMenu
+
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class LocalPage(QWebEnginePage):
+    """桥接只给项目的本地界面使用；外部网页一律交给系统浏览器。"""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        # Qt WebEngine 默认关闭原生平滑滚动。由 Chromium 处理物理滚轮的插值，
+        # 输入单位由 PracticeWebView 校准；页面不截断滚轮，也不叠加自己的惯性。
+        self.settings().setAttribute(QWebEngineSettings.WebAttribute.ScrollAnimatorEnabled, True)
+
+    def acceptNavigationRequest(self, url, navigation_type, is_main_frame):
+        if (
+            url.isLocalFile()
+            and Path(url.toLocalFile()).resolve() == ROOT / "web" / "index.html"
+        ):
+            return True
+        if (
+            url.scheme() == "https"
+            and navigation_type
+            == QWebEnginePage.NavigationType.NavigationTypeLinkClicked
+        ):
+            QDesktopServices.openUrl(url)
+        return False
+
+    def javaScriptConsoleMessage(self, level, message, line, source):
+        if level == QWebEnginePage.JavaScriptConsoleMessageLevel.ErrorMessageLevel:
+            from .diagnostics import js_error
+            js_error({"line": line})
+        else:
+            logging.getLogger(__name__).info("界面 %s:%s %s", Path(source).name, line, message)
 
 
 QT_LINE_PX = 20

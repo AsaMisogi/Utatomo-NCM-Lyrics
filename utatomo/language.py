@@ -15,6 +15,7 @@ import cmudict
 import fugashi
 import pykakasi
 
+from .profile import read_map
 from .readings import SOKUON, align_reading, phonetic
 
 HAN = re.compile(r"[\u3400-\u9fff々]")
@@ -149,15 +150,9 @@ class Annotator:
         self.english = cmudict.dict()
         self.corrections = json.loads((Path(__file__).resolve().parents[1] / "assets/reading-corrections.json").read_text(encoding="utf-8"))
         self.override_path = data_dir / "overrides.json"
-        try:
-            self.overrides = json.loads(self.override_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            self.overrides = {}
+        self.overrides = read_map(self.override_path, recover=True)
         self.scoped_path = data_dir / "song-overrides.json"
-        try:
-            self.scoped = json.loads(self.scoped_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            self.scoped = {}
+        self.scoped = read_map(self.scoped_path, recover=True)
 
     def correct(self, text: str, reading: str, scope="", line_key="", token_start=0,
                 reading_system="default") -> None:
@@ -324,6 +319,14 @@ class Annotator:
                 token["romaji"] = ""
                 pending = ""
                 continue
+            # 候选与最终读法共用同一套离线转写（含跨词促音）。不改词典缓存，
+            # 也不让用户手写的罗马音覆盖其他候选的真实读法。
+            if token.get("readingCandidates"):
+                token["readingCandidates"] = [
+                    dict(item, romaji=self.romanize(pending + item["reading"]))
+                    if KANA.search(item["reading"]) else item
+                    for item in token["readingCandidates"]
+                ]
             if manual := token.get("manualRomaji"):
                 token["romaji"] = manual
                 pending = ""
@@ -410,7 +413,14 @@ class Annotator:
             line["readingSource"] = "song" if readings else "dictionary"
             chinese = (HAN.search(line["text"]) and not KANA.search(line["text"])
                        and (not japanese_document or line.get("language") == "zh"))
-            if chinese and not line.get("inlineReadings"):
+            # 纯汉字可能是中文，也可能是日语短句。只把用户明确填入的假名
+            # 当作依据；不能因为 UniDic 恰好能猜读，就把中文的粤拼入口吞掉。
+            explicit_kana = any(
+                token["source"] in ("用户校正", "本句用户校正")
+                and HAN.search(token["text"]) and KANA.search(token["reading"])
+                for token in tokens
+            )
+            if chinese and not line.get("inlineReadings") and not explicit_kana:
                 line["cantoneseTokens"] = self._cantonese_tokens(line, scope, line_key)
         return lines
 
