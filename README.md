@@ -1,6 +1,6 @@
 # 咏伴 · Utatomo
 
-官网（功能展示与下载）：[utatomo.asogi.fun](https://utatomo.asogi.fun/)
+官网（功能展示与下载）：[utatomo.asogi.fun](https://utatomo.asogi.fun/) · [加入项目 QQ 频道](https://pd.qq.com/s/1f4zzlvva9?b=5) · [扫码加入](#项目-qq-频道)
 
 Windows 歌词跟唱工具。跟随网易云音乐，或打开本地音频练唱；支持日语假名 / 罗马音、英语音标，以及可选的中文粤语注音。最近播放、曲库收藏和本地歌单，让常练的歌随手可达。
 
@@ -321,6 +321,12 @@ node scripts/verify_client_bridge.cjs
 ## 作者与反馈
 
 作者：[朝禊ASOGI](https://space.bilibili.com/315312) · [GitHub 问题反馈](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics/issues)。本项目由 AI 辅助开发。
+
+### 项目 QQ 频道
+
+欢迎加入 [朝禊的实验工坊](https://pd.qq.com/s/1f4zzlvva9?b=5)（频道号：`AsaMisogi01`），交流练唱心得、反馈使用问题。咏伴的版本更新也会发在这里。
+
+<a href="https://pd.qq.com/s/1f4zzlvva9?b=5"><img src="docs/images/qq-channel.jpg" width="280" alt="用 QQ 扫码加入朝禊的实验工坊，频道号 AsaMisogi01"></a>
 
 <details>
 <summary>赞赏作者</summary>
