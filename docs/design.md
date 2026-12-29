@@ -1,8 +1,14 @@
 # 界面设计
 
-## 当前界面 · 0.12.0
+## 当前界面 · 0.13.1
 
-应用图标用紫色底、白色 U 形音符与金色星芒。窗口、任务栏和托盘使用同源的多尺寸 ICO，侧栏直接显示 SVG。Asako 在侧栏留白中循环唱歌；低于或等于 840 像素高时停靠在标题旁。两种布局都不占用歌词区域，不接收鼠标事件。偏好可选静态或隐藏；系统要求减少动态效果、页面隐藏或弹窗打开时，显示静态帧。
+应用图标是紫色渐变底上的白色笑脸音符，左上角两道金色节拍。主程序、更新助手、窗口、任务栏和托盘共用多尺寸 ICO。侧栏与「设置 → 关于」显示完整 SVG，页面小图标使用 16 像素专用 SVG。
+
+「设置 → 关于」显示当前版本。官网、Windows 端仓库、[安卓端仓库](https://github.com/AsaMisogi/Utatomo-Lyrics-Android)与作者主页各占一行，整行可点，右侧标出目的地。
+
+![新图标和关于页](images/about.png)
+
+Asako 在侧栏留白中循环唱歌；低于或等于 840 像素高时停靠在标题旁。两种布局都不占用歌词区域，不接收鼠标事件。偏好可选静态或隐藏；系统要求减少动态效果、页面隐藏或弹窗打开时，显示静态帧。
 
 播放和暂停不是字体字符。两个圆角路径在 185 毫秒内由共边三角形变为分开的短柱；状态来自实际播放器回执，连按可直接反向过渡。上一句、下一句只移动内部图形。切换来源、对齐、循环和收藏分别用滑动、行宽对齐、半转和短促放大表示结果。当前句的声纹在换行时短暂展开，不跟节拍持续跳动。系统减少动效时，保留形状与选中反馈。
 
@@ -26,18 +32,11 @@ Windows 11 的系统标题栏取当前主题的背景和文字色，不另做网
 
 滑块直接采用 Chromium 的 Windows Fluent 样式，主题只设置滑块色和透明轨道。可点击的区域比可见滑块更宽；系统高对比度模式使用系统配色。手动分段只放大断点两侧的视觉留白，不更改唱词。
 
-下文为早期版本的设计记录。
+## 练唱谱
 
+![咏伴当前的练唱谱与侧栏](images/score.png)
 
-名称：**咏伴 · Utatomo**。图标将叶片与上扬的音符轮廓组合，表达陪伴练唱；署名为 **@朝禊ASOGI**，点击打开作者 B 站空间。
-
-## 设计稿与实现
-
-在编写前端前，使用 **内置 imagegen 工具**生成了 `assets/design-mockup.png`。前端以此为依据实现，未使用 CLI 或外部 API 生图。
-
-设计稿：
-
-![设计稿](../assets/design-mockup.png)
+## 早期布局设计记录
 
 - 米白 `#faf9f5` 为阅读背景，浅灰绿 `#eeefe7` 为侧栏，蓝色 `#315ec5` 标识主要操作和当前行。
 - 左侧只保留来源、当前曲目信息、打开音频及作者信息。
@@ -67,12 +66,6 @@ Windows 11 的系统标题栏取当前主题的背景和文字色，不另做网
 - 红心只表达「最爱」，导入曲库和加入歌单不自动点亮红心。取消最爱不移出曲库或歌单；全局移除只在「全部曲目」提供深红垃圾桶与明确确认，最爱页不出现重复的移除按钮。
 - 选择字体只更新 CSS 变量，不重建歌词行；原文和预览同步生效，注音单独保持易读字体。已卸载字体有明确提示与默认恢复。默认字体栈优先覆盖简繁中文/假名/拉丁字形，当前与非当前行保持 400 字重。
 - 网易云列表切歌不再走会激活窗口的启动协议；已有直连通道直接处理播放。普通 SMTC 模式提供「连接客户端以后台切歌」，不在失败后抢回焦点或偷偷隐藏客户端。
-
-## 实际使用的生图提示词
-
-```text
-Use case: ui-mockup. Design a polished Windows desktop Japanese and English song learning application named 咏伴 UTATOMO. Wide 1536x1024 front-on app screenshot, no device frame. Warm ivory canvas, deep forest green accent, restrained orange current lyric progress, precise typography. Slim left sidebar 220px with abstract musical leaf monogram, app title 咏伴, navigation 网易云同步 and 本地歌曲, an elegant minimal album art square (abstract sun over rolling green hills), song metadata 晴れた日のうた, small author @朝禊ASOGI. Main large panel with top heading 跟着音乐，一句一句唱。, subtitle 假名 · 音标 · 中文释义, small toggles 注音 中文 词典模式. Middle roomy 4 lines of Japanese lyrics using original sample text: 朝の光を追いかけて / 新しい道を歩こう / 君と歌うこの歌を / 明日へそっと届けよう. Tiny hiragana ruby above kanji and smaller Chinese translation below each line. Current line in forest green with pale green rounded highlight, previous and next lines muted. Right small compact dictionary card 光 ひかり 光；光芒. Bottom player panel timestamp 00:18.240 / 03:42.000, thin fine seeking slider with green thumb, previous play next buttons, single line repeat 一句循环, speed 0.85×, fine adjustment ±0.1s. Lots of whitespace, simple beautiful professional desktop utility, subtle borders, no gradients on main UI, realistic implementable frontend design.
-```
 
 ## 0.5.0：把浮窗留给歌词
 

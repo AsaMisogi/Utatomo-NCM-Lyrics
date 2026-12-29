@@ -1,6 +1,6 @@
-# 咏伴 · Utatomo
+# <img src="docs/images/icon.png" width="42" height="42" alt="" align="absmiddle"> 咏伴 · Utatomo
 
-官网（功能展示与下载）：[utatomo.asogi.fun](https://utatomo.asogi.fun/) · [加入项目 QQ 频道](https://pd.qq.com/s/1f4zzlvva9?b=5) · [扫码加入](#项目-qq-频道)
+[官网与下载](https://utatomo.asogi.fun/) · [安卓端仓库](https://github.com/AsaMisogi/Utatomo-Lyrics-Android) · [加入项目 QQ 频道](https://pd.qq.com/s/1f4zzlvva9?b=5) · [扫码加入](#项目-qq-频道)
 
 Windows 歌词跟唱工具。跟随网易云音乐，或打开本地音频练唱；支持日语假名 / 罗马音、英语音标，以及可选的中文粤语注音。最近播放、曲库收藏和本地歌单，让常练的歌随手可达。
 
@@ -21,19 +21,19 @@ B站演示视频：
 
 https://www.bilibili.com/video/BV1ZfHf6pEik/
 
-[下载 Windows x64 便携版](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics/releases/download/v0.13.0/Utatomo-0.13.0-windows-x64.zip) · [0.13.0 新功能与下载线路](docs/release-0.13.0.md) · [B 站演示](https://www.bilibili.com/video/BV1ZfHf6pEik/)
+[下载 Windows x64 便携版](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics/releases/download/v0.13.1/Utatomo-0.13.1-windows-x64.zip) · [0.13.1 更新说明与下载线路](docs/release-0.13.1.md) · [B 站演示](https://www.bilibili.com/video/BV1ZfHf6pEik/)
 
 ![练唱谱：日语原文上方是假名，下方是中文译文，播放和循环控制在底栏](docs/images/score.png)
 
 ## 第一次使用
 
-1. 在 [0.13.0 发布页](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics/releases/tag/v0.13.0) 下载 `Utatomo-0.13.0-windows-x64.zip`，完整解压到可写目录，例如 `D:\Utatomo`。双击 `Utatomo.exe`，保留同目录下的 `_internal`。便携版适用于 Windows 10 / 11 x64，已包含 Python、Qt 和离线注音词典。另有[百度网盘](https://pan.baidu.com/s/1ZKFEDhp-ZP8Tc7GGMzRvMg?pwd=kzx8)（提取码：`kzx8`）。
+1. 在 [0.13.1 发布页](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics/releases/tag/v0.13.1) 下载 `Utatomo-0.13.1-windows-x64.zip`，完整解压到可写目录，例如 `D:\Utatomo`。双击 `Utatomo.exe`，保留同目录下的 `_internal`。便携版适用于 Windows 10 / 11 x64，已包含 Python、Qt 和离线注音词典。另有[百度网盘](https://pan.baidu.com/s/1ZKFEDhp-ZP8Tc7GGMzRvMg?pwd=kzx8)（提取码：`kzx8`）。
 2. **跟随网易云**：首次启动时确认包含 `cloudmusic.exe` 的目录，选左栏「网易云 → 连接客户端」。如果客户端已在播放，咏伴会先询问是否重启；保存路径后，也可以随时在「设置 → 连接与更新」更改。
 3. **先试唱或练本地歌曲**：点「体验示例」试用随包的原创提示音轨，或点「打开本地音频」。可以跳过网易云路径设置，不影响本地练唱。
 
 ![首次进入练唱谱时的连接客户端、打开本地音频和体验示例入口](docs/images/welcome.png)
 
-**从 0.12.0 升级**：在「设置 → 连接与更新」点「下载增量补丁」，准备好后点「重启并更新」。也可以从 [0.13.0 发布页](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics/releases/tag/v0.13.0)手动下载补丁，解压到单独的空目录，退出旧版后运行 `Utatomo-Update.exe`，选中原来的 `Utatomo.exe`。这份补丁只适用于 0.12.0；更早版本请用完整包迁移。
+**从 0.13.0 升级**：在「设置 → 连接与更新」点「下载增量补丁」，准备好后点「重启并更新」。也可以从 [0.13.1 发布页](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics/releases/tag/v0.13.1)手动下载补丁，解压到单独的空目录，退出旧版后运行 `Utatomo-Update.exe`，选中原来的 `Utatomo.exe`。这份补丁只适用于 0.13.0；更早版本请用完整包迁移。
 
 **从 0.8.3 分步升级**：从 [0.9.0 发布页](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics/releases/tag/v0.9.0)下载名为 `0.8.3-to-0.9.0-patch.zip` 结尾的小补丁，解压到**单独的空文件夹**。从托盘退出旧版，双击补丁顶层的 `Utatomo-Update.exe`，选中原来的 `Utatomo.exe`。更早版本请完整解压便携包到新目录，退出旧版后复制原 `data/`。
 
@@ -314,9 +314,15 @@ node scripts/verify_client_bridge.cjs
 
 打包需要 Windows x64，产物位于 `dist/`。若该目录的便携版正在运行，可加 `--dist-dir dist/update-fix` 在独立目录重建，避免覆盖被占用的文件。源码采用 [GPLv3](LICENSE)；第三方组件保留各自许可证，便携包附带 `THIRD-PARTY-LICENSES/`。歌曲、歌词与在线服务内容归各自权利人。
 
-图标源文件为 `assets/icon.svg`。构建时 `scripts/create_icon.py` 自动生成 16、24、32、48、64、128、256 像素的 `assets/icon.ico`，由 PyInstaller 嵌入 EXE。手动迁移到新目录时，退出旧版后复制原 `data/` 以沿用个人设置。
+图标原件在 `design/utatomo-icon/`。构建时 `scripts/create_icon.py` 同步两份 SVG 和多尺寸 ICO，并从 ICO 取出 128 像素的 PNG 用于本文。主程序与更新助手都嵌入原版 ICO。手动迁移到新目录时，退出旧版后复制原 `data/` 以沿用个人设置。
 
 更多资料：[架构说明](docs/architecture.md) · [第三方来源](docs/third-party.md) · [验收记录](docs/verification.md)
+
+## 关于咏伴
+
+在 **设置 → 关于** 查看当前版本，打开[咏伴官网](https://utatomo.asogi.fun/)、[Windows 端仓库](https://github.com/AsaMisogi/Utatomo-NCM-Lyrics)、[安卓端仓库](https://github.com/AsaMisogi/Utatomo-Lyrics-Android)或作者主页。
+
+![关于咏伴：版本号、官网、Windows 和安卓端仓库、作者主页](docs/images/about.png)
 
 ## 作者与反馈
 

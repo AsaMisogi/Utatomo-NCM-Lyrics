@@ -785,7 +785,7 @@ function onEvent(kind, data) {
     if (typeof libraryEvents === "function") libraryEvents(kind, data);
   } else if (kind === "mode") setMode(data.mode);
   else if (kind === "appVersion") {
-    $("appVersion").textContent = `v${data.version}`;
+    $("appVersion").textContent = $("aboutVersion").textContent = `v${data.version}`;
     $("sidebarVersion").textContent = `Utatomo ${data.version}`;
   } else if (kind === "portableUpdate") renderPortable(data);
   else if (kind === "updateStatus") {
@@ -1083,8 +1083,10 @@ $("cloudMode").onclick = () => action("mode", "cloud");
 $("localMode").onclick = () => action("mode", "local");
 $("openAudio").onclick = $("emptyOpen").onclick = () => action("openAudio");
 $("demoButton").onclick = () => action("demo");
-$("author").onclick = () => action("author");
-$("github").onclick = () => action("github");
+$("aboutWebsite").onclick = () => action("website");
+$("aboutAndroid").onclick = () => action("android");
+$("aboutAuthor").onclick = $("author").onclick = () => action("author");
+$("aboutGithub").onclick = $("github").onclick = () => action("github");
 $("checkUpdate").onclick = () => action("checkUpdate");
 $("releasePage").onclick = () => action("releases");
 $("laterUpdate").onclick = () => $("updateDialog").close();

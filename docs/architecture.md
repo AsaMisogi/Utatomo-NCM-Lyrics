@@ -45,7 +45,8 @@ web/kanji.js                离线读音搜索与编辑回填，按需读取 kan
 web/library.js              曲库、搜索、来源筛选与歌单管理交互
 web/library.css             曲库布局和共享桌面交互样式
 web/playback-clock.js       量化进度平滑、暂停与真实跳转识别
-assets/                     图标、默认封面和 AI 设计稿
+design/utatomo-icon/        笑脸音符图标原件
+assets/                     运行时图标与默认封面
 samples/                    原创演示文本与合成提示音
 scripts/                    安装、诊断和手动集成验收
 tests/                      无网络的解析、语言处理等测试
@@ -112,7 +113,7 @@ CDP 仅接受 `127.0.0.1:9222` 或同端口 localhost 的 WebSocket 地址，仅
 - 先通过 Windows `WM_CLOSE` 请求退出，等待 4 秒；剩余同路径进程使用 psutil 校验进程身份后结束，再等待最多 5 秒。全部退出后才用参数列表启动同一主程序，仅开放回环 9222 端口。安装文件不被修改。
 - 只有真实 `transport=client` 播放快照到达才宣告连接成功；30 秒没有快照则报告检查建议、释放按钮，原媒体线程继续自动重连。已直连时不再重启。
 - 关闭工具时等待客户端启动队列完成，避免在客户端刚退出时中断已确认的重启。
-- 图标以 SVG 为源，Qt 渲染器生成七个尺寸的 PNG 并组成 ICO。PyInstaller 将 ICO 嵌入 EXE，Qt 窗口也使用 ICO；Windows 任务栏身份为 `ASOGI.Utatomo`。
+- 构建时从 `design/utatomo-icon/` 同步图标。主程序、独立更新助手、Qt 窗口与托盘直接使用原版 ICO（16、24、32、48、64、128、256 像素），不经 Qt 重绘。Windows 任务栏身份为 `ASOGI.Utatomo`。
 
 歌词候选按当前 ID、队列、标题 / 歌手相似度、专辑和时长排序。自动获取失败最多尝试三个候选；手动选择不触发自动改选。YRC / LRC 分别配对 ytlrc / tlyric，明显残缺的 YRC 降级到完整 LRC。
 
@@ -162,7 +163,7 @@ Windows 主进程在 WebEngine 启动前加入匿名 Job。唯一的不可继承
 - 独立单线程 update_pool 复用已有后台任务与 Qt 信号回主线程机制；不进入歌曲 pending 队列、不携带歌曲 generation，因此切歌不会取消更新。update_busy 合并重复检查，手动加入正在进行的启动检查时提升为完整反馈。退出时取消排队任务，晚到结果不更新界面。
 - WebChannel initialize 完成后每个进程自动检查一次；无更新或失败只结束忙状态并记录错误日志，发现新版才发送提示。手动检查始终反馈结果。--smoke-test 跳过自动联网，以保持播放器回归稳定；专用 verify_updates.py 用临时数据、固定 HTTP 响应、真实桥接和工作线程单独覆盖更新链路。
 - 前端从后端读取当前版本，侧栏和设置共用 __version__；发布时同步 pyproject.toml、uv.lock 与 __init__.py。更新提示等待路径引导或其他模态窗口关闭，避免抢占焦点；手动检查发现新版时关闭设置再提示，Esc / 关闭 / 稍后均不触发浏览器。
-- GitHub 入口和发布页固定为本仓库地址，特定版本页仅由已经验证的标签构造；不使用响应 html_url 或前端输入的 URL。下载按钮调用 QDesktopServices.openUrl，启动失败给出提示；没有自动下载、执行、覆盖文件或上传个人数据。升级按 README 完整解压并迁移 data/，保留新包依赖。
+- 「关于」通过 `website`、`github`、`android`、`author` 分别打开官网、Windows 与安卓仓库、作者主页。固定地址由后端交给系统浏览器，不接受前端输入的 URL。更新检查只面向 Windows 仓库，特定版本页由已验证的标签构造。源码版打开发布页；便携版通过签名清单下载补丁或完整包，用户确认重启后才切换程序。
 
 ## 日语罗马音显示（0.3.0）
 

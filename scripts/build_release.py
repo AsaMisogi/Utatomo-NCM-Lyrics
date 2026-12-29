@@ -19,7 +19,7 @@ def main():
                         help="构建输出目录；便携版正在运行时可使用另一个目录")
     dist_dir = parser.parse_args().dist_dir.resolve()
     # 独立输出目录允许在旧版运行、文件被占用时重建，不必结束用户程序。
-    # SVG 是图标源文件，每次构建同步生成可执行文件使用的多尺寸 ICO。
+    # 同步设计原件，主程序、独立更新助手与窗口共用同一份 ICO。
     subprocess.run([sys.executable, str(ROOT / "scripts/create_icon.py")], cwd=ROOT, check=True)
     build_env = os.environ.copy()
     # Avoid collecting unrelated DLLs from tools injected into the host PATH.
@@ -37,6 +37,7 @@ def main():
     subprocess.run([str(csc), "/nologo", "/target:winexe", "/optimize+", "/utf8output",
                     "/codepage:65001", "/r:System.Windows.Forms.dll", "/r:System.Web.Extensions.dll",
                     "/r:System.IO.Compression.dll", "/r:System.IO.Compression.FileSystem.dll",
+                    f"/win32icon:{ROOT / 'assets/icon.ico'}",
                     f"/resource:{ROOT / 'assets/update-signer.cer'},signer", f"/out:{helper}", str(ROOT / "scripts/UpdateHelper.cs")],
                    cwd=ROOT, check=True)
     notices = bundle / "THIRD-PARTY-LICENSES"
@@ -72,7 +73,7 @@ def main():
     # The README's relative image links also work in the extracted archive.
     shutil.copytree(ROOT / "docs/images", bundle / "docs/images", dirs_exist_ok=True)
     for name in ("architecture.md", "third-party.md", "verification.md", "design.md",
-                 "日语字典.md", "分词编辑.md"):
+                 "日语字典.md", "分词编辑.md", "后端接口契约.md"):
         shutil.copy2(ROOT / "docs" / name, bundle / "docs" / name)
     # 版本说明沿用统一文件名；新版本无需再手动维护一份打包清单。
     for note in (ROOT / "docs").glob("release-*.md"):

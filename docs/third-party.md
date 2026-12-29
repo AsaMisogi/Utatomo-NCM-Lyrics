@@ -39,8 +39,8 @@
 
 ## 原创资产
 
-- `assets/design-mockup.png`：按本项目需求，通过内置 imagegen 工具生成的界面设计稿。
-- `assets/icon.svg`、`assets/sleeve.svg`、`assets/landscape.svg`：为本项目绘制的矢量图标与封面。`assets/icon.ico` 由图标 SVG 渲染生成。
+- `design/utatomo-icon/`：作者提供的咏伴图标，含主 SVG、16 像素专用 SVG、多尺寸 ICO 和 1024 像素 PNG。`assets/icon*` 使用设计原件，`docs/images/icon.png` 取自 ICO 的 128 像素图层。
+- `assets/sleeve.svg`、`assets/landscape.svg`：为本项目绘制的矢量封面。
 - `web/asako.webp` 与 `web/asako-still.webp`：作者提供的原创角色 Asako 唱歌动画及首帧。保留透明背景，将 500 × 500 的 GIF 转为 208 × 208 的循环 WebP（40 帧，1.2 秒），静态与动态显示使用相同取景。
 - `samples/practice.lrc`、`practice.zh.lrc`：原创演示句子。
 - `samples/practice.wav`：`scripts/create_sample.py` 合成的原创提示音轨，没有使用第三方歌曲录音。

@@ -750,7 +750,11 @@ class Bridge(QObject):
         elif name == "demo":
             self._open_audio(ROOT / "samples" / "practice.wav")
         elif name == "author":
-            QDesktopServices.openUrl(QUrl("https://space.bilibili.com/315312"))
+            self._open_project_url("https://space.bilibili.com/315312")
+        elif name == "website":
+            self._open_project_url("https://utatomo.asogi.fun/")
+        elif name == "android":
+            self._open_project_url("https://github.com/AsaMisogi/Utatomo-Lyrics-Android")
         elif name == "github":
             self._open_project_url(REPOSITORY_URL)
         elif name == "checkUpdate":

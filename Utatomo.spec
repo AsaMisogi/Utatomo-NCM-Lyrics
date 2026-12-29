@@ -24,7 +24,7 @@ version_resource = vi.VSVersionInfo(
           vi.VarFileInfo([vi.VarStruct("Translation", [0x0804, 1200])])])
 datas = [(str(root / name), name) for name in ("web", "samples")]
 datas += [(str(root / "assets" / name), "assets") for name in
-          ("icon.svg", "icon.ico", "landscape.svg", "sleeve.svg", "wechat-appreciation.png",
+          ("icon.svg", "icon-16.svg", "icon.ico", "landscape.svg", "sleeve.svg", "wechat-appreciation.png",
            "reading-corrections.json", "chime.wav")]
 datas += [(str(root / "utatomo/client_bridge.js"), "utatomo")]
 binaries = []

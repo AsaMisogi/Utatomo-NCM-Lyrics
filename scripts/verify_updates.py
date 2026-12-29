@@ -110,7 +110,26 @@ def main():
 
         def final_report():
             checks.append({"check": "界面重载不重复自动检查更新", "passed": get.call_count == 7})
-            page.runJavaScript("JSON.stringify(window.__errors)", report)
+            page.runJavaScript("""
+              $('moreButton').click();
+              document.querySelector('[data-pref="about"]').click();
+              for (const button of document.querySelectorAll('.about-links button')) button.click();
+            """)
+            QTimer.singleShot(300, verify_about)
+
+        def verify_about():
+            view.grab().save(str(output / "about-dialog.png"))
+            opened = [call.args[0].toString() for call in browser.call_args_list[1:]]
+            checks.append({"check": "关于页在系统浏览器打开四个固定地址", "passed": opened == [
+                "https://utatomo.asogi.fun/", runtime.REPOSITORY_URL,
+                "https://github.com/AsaMisogi/Utatomo-Lyrics-Android", "https://space.bilibili.com/315312"]})
+            check("关于页图标、版本和安卓端入口可见", f"""
+              $('toolsDialog').open && !$('pref-about').hidden &&
+              $('aboutVersion').textContent === 'v{runtime.__version__}' &&
+              document.querySelector('.about-brand img').naturalWidth > 0 &&
+              $('aboutAndroid').checkVisibility() &&
+              $('aboutAndroid').getBoundingClientRect().bottom <= $('toolsDialog').getBoundingClientRect().bottom
+            """, lambda: page.runJavaScript("JSON.stringify(window.__errors)", report))
 
         def report(raw):
             result = {"checks": checks, "errors": json.loads(raw)}

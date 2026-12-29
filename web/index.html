@@ -8,7 +8,7 @@
       content="default-src 'self' qrc:; script-src 'self' qrc:; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'"
     />
     <title>咏伴 · Utatomo</title>
-    <link rel="icon" href="../assets/icon.svg" />
+    <link rel="icon" href="../assets/icon-16.svg" sizes="16x16" />
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="library.css" />
     <script src="qrc:///qtwebchannel/qwebchannel.js" defer></script>
@@ -366,7 +366,7 @@
         <h2 id="toolsTitle">设置</h2>
         <button class="close-dialog icon-button" aria-label="关闭">×</button>
       </div>
-<div class="pref-layout"><nav class="pref-nav" aria-label="设置分类"><button data-pref="practice" aria-pressed="true">阅读与播放</button><button data-pref="theme" aria-pressed="false">主题配色</button><button data-pref="desktop" aria-pressed="false">桌面歌词</button><button data-pref="system" aria-pressed="false">启动与备份</button><button data-pref="client" aria-pressed="false">连接与更新</button></nav><div class="pref-body"><section id="pref-practice"><h3>阅读与播放</h3><label class="setting-row"><span>点击歌词后立即播放</span><input id="playOnLyricSeek" type="checkbox" checked /></label>
+<div class="pref-layout"><nav class="pref-nav" aria-label="设置分类"><button data-pref="practice" aria-pressed="true">阅读与播放</button><button data-pref="theme" aria-pressed="false">主题配色</button><button data-pref="desktop" aria-pressed="false">桌面歌词</button><button data-pref="system" aria-pressed="false">启动与备份</button><button data-pref="client" aria-pressed="false">连接与更新</button><button data-pref="about" aria-pressed="false">关于</button></nav><div class="pref-body"><section id="pref-practice"><h3>阅读与播放</h3><label class="setting-row"><span>点击歌词后立即播放</span><input id="playOnLyricSeek" type="checkbox" checked /></label>
       <label class="setting-row"><span>浏览其他歌词后，4 秒自动回到当前句</span><input id="resumeAfterBrowse" type="checkbox" /></label>
       <p class="muted">手动浏览后，点「回到当前歌词」可立即恢复跟随。</p>
       <div class="setting-row nudge-setting">
@@ -460,6 +460,18 @@
         <div class="practice-actions"><button id="exportDiagnostics">导出诊断报告…</button><button id="openLogsDir">打开日志目录</button></div>
         <p id="diagnosticFeedback" role="status"></p>
       </section>
+      </section>
+      <section id="pref-about" hidden>
+        <div class="about-brand">
+          <img src="../assets/icon.svg" width="72" height="72" alt="" />
+          <div><h3>咏伴 · Utatomo</h3><p>Windows x64 · <span id="aboutVersion"></span></p></div>
+        </div>
+        <div class="about-links">
+          <button id="aboutWebsite">咏伴官网<span>utatomo.asogi.fun</span></button>
+          <button id="aboutGithub">Windows 端仓库<span>Utatomo-NCM-Lyrics</span></button>
+          <button id="aboutAndroid">安卓端仓库<span>Utatomo-Lyrics-Android</span></button>
+          <button id="aboutAuthor">作者主页<span>朝禊ASOGI · 哔哩哔哩</span></button>
+        </div>
       </section></div></div>
     </dialog>
     <dialog id="pasteDialog" aria-labelledby="pasteTitle"><form id="pasteForm"><div class="modal-title"><h2 id="pasteTitle">粘贴歌词</h2><button type="button" class="close-dialog icon-button" aria-label="关闭">×</button></div><label for="pasteText">每行一句；已有假名可写成 光（ひかり）。</label><textarea id="pasteText" rows="9" required placeholder="朝の光（ひかり）を追いかけて"></textarea><p class="muted">保留 LRC 时间标签即可跟随播放。纯文本可逐行阅读。</p><p id="pasteError" role="alert"></p><button class="primary-button">导入并注音</button></form></dialog>

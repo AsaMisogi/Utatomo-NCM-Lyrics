@@ -215,6 +215,13 @@ dialog .outline-button{background:transparent;border-color:var(--strong-line)}.i
 .pref-body{overflow:auto;min-height:0;padding:22px 25px;scrollbar-gutter:stable}.pref-body h3{font-size:18px;margin:0 0 15px}.pref-body p{font-size:13px;line-height:1.7;color:var(--muted)}
 .pref-checks,.color-picks{gap:8px 13px}.color-picks{padding:6px 0;border-block:1px solid var(--line)}
 .pref-body .setting-row{border-color:var(--line)}.pref-body output{min-width:38px}
+.about-brand {display:flex; align-items:center; gap:18px; margin:16px 0 30px}
+.about-brand h3 {margin:0; font-size:23px}
+.about-brand p {margin:5px 0 0; font-variant-numeric:tabular-nums}
+.about-links button {display:flex; align-items:center; gap:12px; width:100%; padding:18px 6px; border-top:1px solid var(--line); text-align:left}
+.about-links span {margin-left:auto; color:var(--muted); font-size:14px}
+.about-links button::after {content:"↗"; color:var(--green); font-size:17px}
+.about-links button:hover {color:var(--green)}
 #crashNotice {display:flex;flex:none;align-items:center;gap:12px;padding:8px 20px;background:var(--active);border-bottom:1px solid var(--line);font-size:13px;line-height:1.6}
 #crashNotice button {flex:none;color:var(--green)}
 #crashMessage {flex:1}
